@@ -191,7 +191,7 @@ async def upload(cid:str,file:UploadFile=File(...),u=Depends(auth)):
  if usage["total"]+len(data)>50*1024*1024:raise HTTPException(413,"Общий лимит файлов чата — 50 МБ.")
  raw_name=(file.filename or "file").replace("\\\\","/")
  name=Path(raw_name).name
- name=re.sub(r"[\\x00-\\x1f\\x7f]","",name).strip()[:180] or "file"
+ name=re.sub(r"[\x00-\x1f\x7f]","",name).strip()[:180] or "file"
  fid=secrets.token_urlsafe(18);stored=fid+".bin"
  (FILES/stored).write_bytes(data)
  try:
