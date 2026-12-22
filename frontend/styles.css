@@ -128,3 +128,7 @@
  .shell.sidebar-collapsed .sidebar{width:min(290px,86vw);flex-basis:min(290px,86vw);padding:15px 12px;transform:translateX(-105%);border-right:1px solid var(--line)}
  .shell.sidebar-collapsed .sidebar>*{visibility:visible}
 }
+
+/* Compact settings icon in the sidebar footer */
+.sidebar-settings{justify-content:center;padding:10px;font-size:0}
+.sidebar-settings span{font-size:19px;width:auto}
