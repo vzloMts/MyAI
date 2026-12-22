@@ -31,6 +31,7 @@ with db() as c:
  CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,role TEXT NOT NULL CHECK(role IN ('user','assistant')),content TEXT NOT NULL,created_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,original_name TEXT NOT NULL,stored_name TEXT NOT NULL,size INTEGER NOT NULL,created_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS user_preferences(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,style TEXT NOT NULL DEFAULT 'balanced',detail TEXT NOT NULL DEFAULT 'balanced',autonomy TEXT NOT NULL DEFAULT 'balanced',custom_instructions TEXT NOT NULL DEFAULT '');
  """)
 attempts={}
 def rate_limit(req):
@@ -49,6 +50,11 @@ class Credentials(BaseModel):
  password:str=Field(min_length=10,max_length=128)
 class ChatData(BaseModel): title:str=Field(default="Новый чат",min_length=1,max_length=100)
 class MessageData(BaseModel): content:str=Field(min_length=1,max_length=30000)
+class PreferencesData(BaseModel):
+ style:str=Field(default="balanced",pattern=r"^(balanced|friendly|formal|direct)$")
+ detail:str=Field(default="balanced",pattern=r"^(short|balanced|detailed)$")
+ autonomy:str=Field(default="balanced",pattern=r"^(ask|balanced|proactive)$")
+ custom_instructions:str=Field(default="",max_length=2000)
 @app.get("/api/health")
 def health():return {"ok":True}
 @app.get("/api/auth/status")
@@ -78,6 +84,17 @@ def logout_all(req:Request,u=Depends(auth)):
  req.session.clear();return {"ok":True}
 @app.get("/api/me")
 def me(u=Depends(auth)):return {"username":u["username"]}
+@app.get("/api/preferences")
+def get_preferences(u=Depends(auth)):
+ with db() as c:
+  r=c.execute("SELECT style,detail,autonomy,custom_instructions FROM user_preferences WHERE user_id=?",(u["id"],)).fetchone()
+ if not r:return {"style":"balanced","detail":"balanced","autonomy":"balanced","custom_instructions":""}
+ return dict(r)
+@app.put("/api/preferences")
+def save_preferences(x:PreferencesData,u=Depends(auth)):
+ with db() as c:
+  c.execute("INSERT INTO user_preferences(user_id,style,detail,autonomy,custom_instructions) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET style=excluded.style,detail=excluded.detail,autonomy=excluded.autonomy,custom_instructions=excluded.custom_instructions",(u["id"],x.style,x.detail,x.autonomy,x.custom_instructions.strip()))
+ return {"ok":True}
 @app.get("/api/chats")
 def chats(u=Depends(auth)):
  with db() as c:r=c.execute("SELECT id,title,created_at,updated_at FROM chats WHERE user_id=? ORDER BY updated_at DESC",(u["id"],)).fetchall()
@@ -103,7 +120,15 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
   if n==1:c.execute("UPDATE chats SET title=?,updated_at=? WHERE id=?",(x.content.strip().splitlines()[0][:48],now,cid))
   else:c.execute("UPDATE chats SET updated_at=? WHERE id=?",(now,cid))
   history=c.execute("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 30",(cid,)).fetchall()
- payload={"messages":[{"role":r["role"],"content":r["content"]} for r in reversed(history)],"temperature":0.7,"stream":False}
+ with db() as c:
+  pref=c.execute("SELECT style,detail,autonomy,custom_instructions FROM user_preferences WHERE user_id=?",(u["id"],)).fetchone()
+ style=pref["style"] if pref else "balanced";detail=pref["detail"] if pref else "balanced";autonomy=pref["autonomy"] if pref else "balanced";custom=pref["custom_instructions"] if pref else ""
+ system=("Ты — универсальный AI-помощник. Помогай с учёбой, работой, технологиями, программированием и обычными вопросами. Объясняй сложное понятным языком. Не соглашайся автоматически: проверяй утверждения и прямо указывай на ошибки. Не выдумывай факты; если не уверен, скажи об этом. Отвечай на языке пользователя. Подбирай формат под задачу.")
+ system+=" Стиль общения: "+{"balanced":"естественный и спокойный","friendly":"дружелюбный и живой","formal":"деловой и сдержанный","direct":"прямой, критичный, без лишней вежливости"}[style]+"."
+ system+=" Подробность: "+{"balanced":"выбирай длину по сложности вопроса","short":"предпочитай короткие ответы, если подробности не нужны","detailed":"давай развёрнутые объяснения и примеры"}[detail]+"."
+ system+=" Самостоятельность: "+{"ask":"если есть неоднозначность, сначала задай один важный уточняющий вопрос","balanced":"уточняй только действительно важные детали и предлагай следующий шаг, когда это полезно","proactive":"сам предлагай разумные решения и следующие шаги, не ожидая отдельной просьбы"}[autonomy]+"."
+ if custom:system+=" Дополнительные пожелания пользователя (соблюдай, если они не противоречат правилам безопасности и точности): "+custom
+ payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(history)],"temperature":0.7,"stream":False}
  if MODEL_NAME:payload["model"]=MODEL_NAME
  try:
   async with httpx.AsyncClient(timeout=180) as client:
