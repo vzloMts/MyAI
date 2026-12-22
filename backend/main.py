@@ -199,7 +199,7 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
     async with httpx.AsyncClient(timeout=httpx.Timeout(180,connect=5)) as client:
      async with client.stream("POST",MODEL+"/chat/completions",json=payload) as res:
       if res.status_code>=400:
-       yield "data: "+json.dumps({"type":"error","message":"Модель вернула ошибку. Проверь, что она доступна в LM Studio."},ensure_ascii=False)+"\n\n"
+       yield "data: "+json.dumps({"type":"error","message":"Модель сейчас недоступна или не загружена в LM Studio. Запусти модель и попробуй ещё раз."},ensure_ascii=False)+"\n\n"
        return
       async for line in res.aiter_lines():
        if not line.startswith("data:"):continue
@@ -222,7 +222,7 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
      c.execute("UPDATE chats SET updated_at=? WHERE id=?",(int(time.time()),cid))
    raise
   except Exception:
-   yield "data: "+json.dumps({"type":"error","message":"Не удалось получить ответ от модели. Проверь подключение к LM Studio."},ensure_ascii=False)+"\n\n"
+   yield "data: "+json.dumps({"type":"error","message":"Модель сейчас недоступна. Запусти LM Studio и загрузи модель, затем попробуй ещё раз."},ensure_ascii=False)+"\n\n"
    return
   if completed:
    final="".join(answer)
