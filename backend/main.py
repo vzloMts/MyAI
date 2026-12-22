@@ -1,0 +1,134 @@
+import os,secrets,sqlite3,time
+from pathlib import Path
+import httpx
+from fastapi import FastAPI,HTTPException,Request,UploadFile,File,Depends
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel,Field
+from pwdlib import PasswordHash
+from starlette.middleware.sessions import SessionMiddleware
+
+ROOT=Path(__file__).resolve().parent.parent
+DATA=Path(os.getenv("MYAI_DATA_DIR",str(ROOT/"data"))).resolve()
+FILES=Path(os.getenv("MYAI_UPLOAD_DIR",str(ROOT/"uploads"))).resolve()
+DB=DATA/"ai.sqlite3"; FRONT=ROOT/"frontend"; LIMIT=10*1024*1024
+SECRET=os.getenv("MYAI_SESSION_SECRET","")
+MODEL=os.getenv("LM_STUDIO_BASE_URL","http://127.0.0.1:1234/v1").rstrip("/")
+MODEL_NAME=os.getenv("LM_STUDIO_MODEL","")
+if len(SECRET)<32: raise RuntimeError("Set MYAI_SESSION_SECRET (at least 32 characters).")
+DATA.mkdir(parents=True,exist_ok=True); FILES.mkdir(parents=True,exist_ok=True)
+hashing=PasswordHash.recommended()
+app=FastAPI(title="AI")
+app.add_middleware(SessionMiddleware,secret_key=SECRET,session_cookie="ai_session",same_site="strict",https_only=os.getenv("MYAI_HTTPS_ONLY","true").lower()=="true",max_age=1209600)
+
+def db():
+ c=sqlite3.connect(DB);c.row_factory=sqlite3.Row;c.execute("PRAGMA foreign_keys=ON");return c
+with db() as c:
+ c.executescript("""
+ CREATE TABLE IF NOT EXISTS users(id INTEGER PRIMARY KEY,username TEXT UNIQUE NOT NULL,password_hash TEXT NOT NULL,session_version INTEGER NOT NULL DEFAULT 0,created_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,role TEXT NOT NULL CHECK(role IN ('user','assistant')),content TEXT NOT NULL,created_at INTEGER NOT NULL);
+ CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,original_name TEXT NOT NULL,stored_name TEXT NOT NULL,size INTEGER NOT NULL,created_at INTEGER NOT NULL);
+ """)
+attempts={}
+def rate_limit(req):
+ ip=req.client.host if req.client else "unknown";now=time.time()
+ attempts[ip]=[x for x in attempts.get(ip,[]) if now-x<900]
+ if len(attempts[ip])>=8: raise HTTPException(429,"Слишком много попыток. Попробуй позже.")
+ return ip
+def auth(req:Request):
+ uid=req.session.get("uid");ver=req.session.get("ver")
+ if not uid: raise HTTPException(401,"Требуется вход")
+ with db() as c:u=c.execute("SELECT id,username,session_version FROM users WHERE id=?",(uid,)).fetchone()
+ if not u or u["session_version"]!=ver:req.session.clear();raise HTTPException(401,"Требуется вход")
+ return u
+class Credentials(BaseModel):
+ username:str=Field(min_length=3,max_length=32,pattern=r"^[a-zA-Z0-9_.-]+$")
+ password:str=Field(min_length=10,max_length=128)
+class ChatData(BaseModel): title:str=Field(default="Новый чат",min_length=1,max_length=100)
+class MessageData(BaseModel): content:str=Field(min_length=1,max_length=30000)
+@app.get("/api/health")
+def health():return {"ok":True}
+@app.get("/api/auth/status")
+def auth_status():
+ with db() as c:n=c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+ return {"account_exists":n>0}
+@app.post("/api/auth/register")
+def register(x:Credentials,req:Request):
+ ip=rate_limit(req)
+ with db() as c:
+  if c.execute("SELECT COUNT(*) FROM users").fetchone()[0]:raise HTTPException(403,"Регистрация уже закрыта")
+  try:uid=c.execute("INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?)",(x.username,hashing.hash(x.password),int(time.time()))).lastrowid
+  except sqlite3.IntegrityError:raise HTTPException(409,"Логин занят")
+ attempts.pop(ip,None);req.session.clear();req.session.update(uid=uid,ver=0);return {"ok":True}
+@app.post("/api/auth/login")
+def login(x:Credentials,req:Request):
+ ip=rate_limit(req)
+ with db() as c:u=c.execute("SELECT * FROM users WHERE username=?",(x.username,)).fetchone()
+ if not u or not hashing.verify(x.password,u["password_hash"]):
+  attempts.setdefault(ip,[]).append(time.time());raise HTTPException(401,"Неверный логин или пароль")
+ attempts.pop(ip,None);req.session.clear();req.session.update(uid=u["id"],ver=u["session_version"]);return {"ok":True,"username":u["username"]}
+@app.post("/api/auth/logout")
+def logout(req:Request):req.session.clear();return {"ok":True}
+@app.post("/api/auth/logout-all")
+def logout_all(req:Request,u=Depends(auth)):
+ with db() as c:c.execute("UPDATE users SET session_version=session_version+1 WHERE id=?",(u["id"],))
+ req.session.clear();return {"ok":True}
+@app.get("/api/me")
+def me(u=Depends(auth)):return {"username":u["username"]}
+@app.get("/api/chats")
+def chats(u=Depends(auth)):
+ with db() as c:r=c.execute("SELECT id,title,created_at,updated_at FROM chats WHERE user_id=? ORDER BY updated_at DESC",(u["id"],)).fetchall()
+ return [dict(x) for x in r]
+@app.post("/api/chats")
+def new_chat(x:ChatData,u=Depends(auth)):
+ cid=secrets.token_urlsafe(18);now=int(time.time())
+ with db() as c:c.execute("INSERT INTO chats VALUES(?,?,?,?,?)",(cid,u["id"],x.title,now,now))
+ return {"id":cid,"title":x.title,"created_at":now,"updated_at":now}
+@app.get("/api/chats/{cid}/messages")
+def get_messages(cid:str,u=Depends(auth)):
+ with db() as c:
+  if not c.execute("SELECT 1 FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone():raise HTTPException(404,"Чат не найден")
+  r=c.execute("SELECT id,role,content,created_at FROM messages WHERE chat_id=? ORDER BY id",(cid,)).fetchall()
+ return [dict(x) for x in r]
+@app.post("/api/chats/{cid}/messages")
+async def send(cid:str,x:MessageData,u=Depends(auth)):
+ with db() as c:
+  ch=c.execute("SELECT title FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone()
+  if not ch:raise HTTPException(404,"Чат не найден")
+  now=int(time.time());c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"user",x.content,now))
+  n=c.execute("SELECT COUNT(*) FROM messages WHERE chat_id=?",(cid,)).fetchone()[0]
+  if n==1:c.execute("UPDATE chats SET title=?,updated_at=? WHERE id=?",(x.content.strip().splitlines()[0][:48],now,cid))
+  else:c.execute("UPDATE chats SET updated_at=? WHERE id=?",(now,cid))
+  history=c.execute("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 30",(cid,)).fetchall()
+ payload={"messages":[{"role":r["role"],"content":r["content"]} for r in reversed(history)],"temperature":0.7,"stream":False}
+ if MODEL_NAME:payload["model"]=MODEL_NAME
+ try:
+  async with httpx.AsyncClient(timeout=180) as client:
+   res=await client.post(MODEL+"/chat/completions",json=payload);res.raise_for_status();answer=res.json()["choices"][0]["message"]["content"]
+  if not isinstance(answer,str):raise ValueError()
+ except Exception:raise HTTPException(503,"Сейчас недоступно")
+ with db() as c:
+  c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"assistant",answer,int(time.time())))
+  c.execute("UPDATE chats SET updated_at=? WHERE id=?",(int(time.time()),cid))
+ return {"role":"assistant","content":answer}
+@app.delete("/api/chats/{cid}")
+def delete_chat(cid:str,u=Depends(auth)):
+ with db() as c:
+  if not c.execute("SELECT 1 FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone():raise HTTPException(404,"Чат не найден")
+  fs=c.execute("SELECT stored_name FROM uploads WHERE chat_id=?",(cid,)).fetchall();c.execute("DELETE FROM chats WHERE id=?",(cid,))
+ for f in fs:(FILES/f["stored_name"]).unlink(missing_ok=True)
+ return {"ok":True}
+@app.post("/api/chats/{cid}/files")
+async def upload(cid:str,file:UploadFile=File(...),u=Depends(auth)):
+ with db() as c:
+  if not c.execute("SELECT 1 FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone():raise HTTPException(404,"Чат не найден")
+ data=await file.read(LIMIT+1)
+ if not data:raise HTTPException(400,"Пустой файл")
+ if len(data)>LIMIT:raise HTTPException(413,"Максимальный размер файла — 10 МБ")
+ fid=secrets.token_urlsafe(18);stored=fid+".bin";name=Path(file.filename or "file").name[:180];(FILES/stored).write_bytes(data)
+ with db() as c:c.execute("INSERT INTO uploads VALUES(?,?,?,?,?,?)",(fid,cid,name,stored,len(data),int(time.time())))
+ return {"id":fid,"name":name,"size":len(data)}
+@app.get("/")
+def index():return FileResponse(FRONT/"index.html")
+app.mount("/",StaticFiles(directory=FRONT),name="frontend")
