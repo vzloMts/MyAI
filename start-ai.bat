@@ -24,7 +24,7 @@ if errorlevel 1 goto failed
 
 if not exist ".env" (
   echo Creating private local configuration...
-  powershell -NoProfile -ExecutionPolicy Bypass -Command "$secret=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)); @('MYAI_SESSION_SECRET='+$secret,'MYAI_HTTPS_ONLY=false','MYAI_DATA_DIR='+$env:LOCALAPPDATA+'\AI\data','MYAI_UPLOAD_DIR=D:\AI\uploads','LM_STUDIO_BASE_URL=http://127.0.0.1:1234/v1','LM_STUDIO_MODEL=') | Set-Content -Encoding ascii '.env'"
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$bytes=New-Object byte[] 48; $rng=[Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes); $secret=[Convert]::ToBase64String($bytes); @('MYAI_SESSION_SECRET='+$secret,'MYAI_HTTPS_ONLY=false','MYAI_DATA_DIR='+$env:LOCALAPPDATA+'\AI\data','MYAI_UPLOAD_DIR=D:\AI\uploads','LM_STUDIO_BASE_URL=http://127.0.0.1:1234/v1','LM_STUDIO_MODEL=') | Set-Content -Encoding ascii '.env'"
   if errorlevel 1 goto failed
 )
 
