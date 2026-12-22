@@ -104,7 +104,7 @@ def chats(u=Depends(auth)):
 @app.post("/api/chats")
 def new_chat(x:ChatData,u=Depends(auth)):
  cid=secrets.token_urlsafe(18);now=int(time.time())
- with db() as c:c.execute("INSERT INTO chats VALUES(?,?,?,?,?)",(cid,u["id"],x.title,now,now))
+ with db() as c:c.execute("INSERT INTO chats(id,user_id,title,created_at,updated_at) VALUES(?,?,?,?,?)",(cid,u["id"],x.title,now,now))
  return {"id":cid,"title":x.title,"created_at":now,"updated_at":now}
 @app.put("/api/chats/{cid}/pin")
 def pin_chat(cid:str,body:dict,u=Depends(auth)):
