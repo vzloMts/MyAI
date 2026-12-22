@@ -211,3 +211,18 @@
 .composer-tools .send.stop:hover{border-color:var(--accent);color:var(--accent)}
 
 .status-online{color:#55c98b}.status-model-offline{color:#e5ad55}.status-server-offline{color:#ed727c}.status-checking{color:var(--muted)}.footnote{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.footnote:has(#availability:empty){gap:0}
+/* Context usage indicator */
+.context-wrap{position:relative;display:flex;align-items:center}
+.context-trigger{width:38px;height:38px;padding:4px;border:0;background:transparent;display:grid;place-items:center;cursor:pointer;border-radius:12px}
+.context-trigger:hover,.context-trigger[aria-expanded="true"]{background:var(--soft)}
+.context-ring{--context-progress:0%;width:29px;height:29px;border-radius:50%;display:grid;place-items:center;background:conic-gradient(from 135deg,var(--accent) 0 var(--context-progress),var(--control-border) var(--context-progress) 75%,transparent 75% 100%);position:relative;transform:rotate(0deg)}
+.context-ring:before{content:"";position:absolute;inset:4px;border-radius:50%;background:var(--panel)}
+.context-ring span{position:relative;font-size:8px;font-weight:700;color:var(--text);font-variant-numeric:tabular-nums}
+.context-ring.context-high{background:conic-gradient(from 135deg,#e7a34b 0 var(--context-progress),var(--control-border) var(--context-progress) 75%,transparent 75% 100%)}
+.context-panel{position:absolute;z-index:9;right:0;bottom:48px;width:min(290px,calc(100vw - 42px));padding:15px;background:var(--panel);border:1px solid var(--line);border-radius:15px;box-shadow:0 12px 40px #0007;display:grid;gap:12px}
+.context-panel-head{display:flex;justify-content:space-between;align-items:center;font-size:13px}
+.context-panel-head span{color:var(--accent);font-weight:700;font-variant-numeric:tabular-nums}
+.context-stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.context-stats div{display:grid;gap:4px}.context-stats div:last-child{grid-column:1/-1}
+.context-stats span,.context-panel small{font-size:11px;color:var(--muted)}.context-stats strong{font-size:13px;font-variant-numeric:tabular-nums}
+.context-bar{height:7px;border-radius:99px;background:var(--control-border);overflow:hidden}.context-bar span{display:block;width:0;height:100%;border-radius:inherit;background:var(--accent);transition:width .35s ease}
