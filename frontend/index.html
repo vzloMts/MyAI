@@ -8,6 +8,7 @@
 <nav class="settings-nav" aria-label="Разделы настроек">
 <button class="settings-nav-item active" data-settings-page="appearance"><span>◐</span> Внешний вид</button>
 
+<button class="settings-nav-item" data-settings-page="behavior"><span>✦</span> Поведение AI</button>
 <button class="settings-nav-item" data-settings-page="account"><span>◉</span> Аккаунт</button>
 </nav>
 <div class="settings-content">
@@ -15,6 +16,13 @@
 <div class="settings-option"><div><strong>Тема</strong><small>Выбери оформление сайта.</small></div><button class="side-action settings-theme" id="themeToggle">◐　Сменить тему</button></div>
 <div class="settings-option"><div><strong>Цветовой акцент</strong><small>Цвет кнопок и выделенных элементов.</small></div><select id="accent"><option value="violet">Фиолетовый</option><option value="blue">Синий</option><option value="teal">Бирюзовый</option><option value="none">Без акцента</option></select></div>
 <div class="personalization-compact"><div class="personalization-heading"><strong>Персонализация</strong></div><div class="settings-option"><div><strong>Память</strong><small>Запоминание полезной информации между чатами.</small></div><button class="unavailable-control" disabled>Сейчас недоступно</button></div></div>
+</section>
+<section class="settings-page" data-settings-panel="behavior"><div class="settings-page-heading"><h3>Поведение AI</h3><p>Настрой, как помощник отвечает и взаимодействует с тобой.</p></div>
+<div class="settings-option"><div><strong>Стиль общения</strong><small>Общий тон ответов.</small></div><select id="aiStyle"><option value="balanced">Естественный</option><option value="friendly">Дружелюбный</option><option value="formal">Деловой</option><option value="direct">Прямой и критичный</option></select></div>
+<div class="settings-option"><div><strong>Подробность ответов</strong><small>Насколько развёрнуто объяснять.</small></div><select id="aiDetail"><option value="balanced">По ситуации</option><option value="short">Кратко</option><option value="detailed">Подробно</option></select></div>
+<div class="settings-option"><div><strong>Самостоятельность</strong><small>Насколько активно предлагать решения.</small></div><select id="aiAutonomy"><option value="balanced">Баланс</option><option value="ask">Сначала уточнять</option><option value="proactive">Предлагать варианты самому</option></select></div>
+<label class="custom-instructions"><strong>Дополнительные инструкции</strong><small>Напиши, что ещё важно учитывать. До 2000 символов.</small><textarea id="aiInstructions" maxlength="2000" rows="5" placeholder="Например: объясняй технические темы пошагово и не пропускай базовые понятия."></textarea></label>
+<div class="behavior-note">Эти настройки меняют стиль и подход к ответам, но не добавляют модели новых возможностей.</div><div class="behavior-actions"><span id="preferencesStatus" role="status"></span><button class="primary save-preferences" id="savePreferences">Сохранить настройки</button></div>
 </section>
 <section class="settings-page" data-settings-panel="account"><div class="settings-page-heading"><h3>Аккаунт</h3><p>Управление входом и доступом к аккаунту.</p></div>
 <div class="settings-account"><span class="account-avatar">Я</span><div><strong id="settingsAccountName">Аккаунт</strong><small>Личный аккаунт AI</small></div></div>
