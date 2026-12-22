@@ -100,3 +100,13 @@
 .settings-content .logout-button:hover{filter:brightness(1.08);background:var(--accent);border:0}
 .settings-content .logout-all{border:0;background:transparent;color:var(--logout-red);padding:9px 0;font-size:12px}
 .settings-content .logout-all:hover{background:transparent;text-decoration:underline}
+
+
+/* Composer action alignment and chat history delete control */
+.composer-tools .send{margin-left:auto;flex:0 0 36px}
+.chat-entry{display:flex;align-items:center;gap:3px;margin:2px 0}
+.chat-entry .chat-item{min-width:0;flex:1}
+.chat-delete{width:30px;height:30px;flex:0 0 30px;border:0;border-radius:8px;background:transparent;color:var(--muted);font-size:17px;cursor:pointer;opacity:.0;transition:opacity .15s,background .15s,color .15s}
+.chat-entry:hover .chat-delete,.chat-entry:focus-within .chat-delete{opacity:1}
+.chat-delete:hover{background:#ff65771a;color:var(--logout-red)}
+@media(hover:none){.chat-delete{opacity:1}}
