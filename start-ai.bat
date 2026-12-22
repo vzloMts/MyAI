@@ -1,0 +1,49 @@
+@echo off
+setlocal
+cd /d "%~dp0"
+
+where py >nul 2>nul
+if errorlevel 1 (
+  echo Python 3 is not installed or the Python Launcher is missing.
+  echo Install Python 3.12 from https://www.python.org/downloads/windows/
+  echo During installation, enable the Python Launcher option.
+  pause
+  exit /b 1
+)
+
+if not exist ".venv\Scripts\python.exe" (
+  echo Creating the AI virtual environment...
+  py -3 -m venv .venv
+  if errorlevel 1 goto failed
+)
+
+echo Installing or checking required packages...
+".venv\Scripts\python.exe" -m pip install --upgrade pip
+".venv\Scripts\python.exe" -m pip install -r requirements.txt
+if errorlevel 1 goto failed
+
+if not exist ".env" (
+  echo Creating private local configuration...
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$secret=[Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(48)); @('MYAI_SESSION_SECRET='+$secret,'MYAI_HTTPS_ONLY=false','MYAI_DATA_DIR='+$env:LOCALAPPDATA+'\AI\data','MYAI_UPLOAD_DIR=D:\AI\uploads','LM_STUDIO_BASE_URL=http://127.0.0.1:1234/v1','LM_STUDIO_MODEL=') | Set-Content -Encoding ascii '.env'"
+  if errorlevel 1 goto failed
+)
+
+if not exist "%LOCALAPPDATA%\AI\data" mkdir "%LOCALAPPDATA%\AI\data"
+if not exist "D:\AI\uploads" mkdir "D:\AI\uploads"
+
+echo.
+echo Starting your private AI server...
+echo Local address: http://127.0.0.1:8000
+echo Keep this window open while using AI.
+echo.
+".venv\Scripts\python.exe" -m uvicorn backend.main:app --host 127.0.0.1 --port 8000
+goto end
+
+:failed
+echo.
+echo Setup failed. Copy the error text and send it in ChatGPT.
+pause
+exit /b 1
+
+:end
+pause
