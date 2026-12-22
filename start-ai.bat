@@ -35,7 +35,7 @@ echo.
 echo Starting your private AI server...
 echo On this PC: http://127.0.0.1:8010
 echo On your home network: http://192.168.1.44:8010
- echo Keep this window open while using AI.
+echo Keep this window open while using AI.
 echo.
 ".venv\Scripts\python.exe" -m uvicorn backend.main:app --host 0.0.0.0 --port 8010
 goto end
