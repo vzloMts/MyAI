@@ -36,6 +36,8 @@ echo Starting your private AI server...
 echo On this PC: http://127.0.0.1:8010
 echo On your home network: http://192.168.1.44:8010
 echo Keep this window open while using AI.
+echo LAN mode: session cookies are configured for local HTTP access.
+set "MYAI_HTTPS_ONLY=false"
 echo.
 ".venv\Scripts\python.exe" -m uvicorn backend.main:app --host 0.0.0.0 --port 8010
 goto end
