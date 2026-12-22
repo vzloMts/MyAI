@@ -32,10 +32,12 @@ with db() as c:
  CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,role TEXT NOT NULL CHECK(role IN ('user','assistant')),content TEXT NOT NULL,created_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,original_name TEXT NOT NULL,stored_name TEXT NOT NULL,size INTEGER NOT NULL,created_at INTEGER NOT NULL);
- CREATE TABLE IF NOT EXISTS user_preferences(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,mode TEXT NOT NULL DEFAULT 'general',style TEXT NOT NULL DEFAULT 'balanced',detail TEXT NOT NULL DEFAULT 'balanced',autonomy TEXT NOT NULL DEFAULT 'balanced',custom_instructions TEXT NOT NULL DEFAULT '');
+ CREATE TABLE IF NOT EXISTS user_preferences(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,mode TEXT NOT NULL DEFAULT 'general',style TEXT NOT NULL DEFAULT 'balanced',detail TEXT NOT NULL DEFAULT 'balanced',autonomy TEXT NOT NULL DEFAULT 'balanced',custom_instructions TEXT NOT NULL DEFAULT '',model_id TEXT NOT NULL DEFAULT '',effort INTEGER NOT NULL DEFAULT 1);
  """)
  pref_columns={r[1] for r in c.execute("PRAGMA table_info(user_preferences)").fetchall()}
  if "mode" not in pref_columns:c.execute("ALTER TABLE user_preferences ADD COLUMN mode TEXT NOT NULL DEFAULT 'general'")
+ if "model_id" not in pref_columns:c.execute("ALTER TABLE user_preferences ADD COLUMN model_id TEXT NOT NULL DEFAULT ''")
+ if "effort" not in pref_columns:c.execute("ALTER TABLE user_preferences ADD COLUMN effort INTEGER NOT NULL DEFAULT 1")
  columns={r[1] for r in c.execute("PRAGMA table_info(chats)").fetchall()}
  if "pinned" not in columns:c.execute("ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
 attempts={}
@@ -70,6 +72,8 @@ class PreferencesData(BaseModel):
  detail:str=Field(default="balanced",pattern=r"^(short|balanced|detailed)$")
  autonomy:str=Field(default="balanced",pattern=r"^(ask|balanced|proactive)$")
  custom_instructions:str=Field(default="",max_length=2000)
+ model_id:str=Field(default="",max_length=200)
+ effort:int=Field(default=1,ge=0,le=2)
 @app.middleware("http")
 async def security_headers(request:Request,call_next):
  if request.method in {"POST","PUT","PATCH","DELETE"} and request.url.path.startswith("/api/"):
@@ -95,6 +99,15 @@ async def health():
  except Exception:
   model_ok=False
  return {"ok":True,"model":model_ok}
+@app.get("/api/models")
+async def list_models(u=Depends(auth)):
+ try:
+  async with httpx.AsyncClient(timeout=5) as client:response=await client.get(MODEL+"/models")
+  response.raise_for_status();items=response.json().get("data",[])
+  return {"available":True,"models":[{"id":str(x.get("id",""))} for x in items if x.get("id")]}
+ except Exception:
+  return {"available":False,"models":[]}
+
 @app.get("/api/auth/status")
 def auth_status():
  with db() as c:n=c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
@@ -124,13 +137,13 @@ def me(u=Depends(auth)):return {"username":u["username"]}
 @app.get("/api/preferences")
 def get_preferences(u=Depends(auth)):
  with db() as c:
-  r=c.execute("SELECT mode,style,detail,autonomy,custom_instructions FROM user_preferences WHERE user_id=?",(u["id"],)).fetchone()
- if not r:return {"mode":"general","style":"balanced","detail":"balanced","autonomy":"balanced","custom_instructions":""}
+  r=c.execute("SELECT mode,style,detail,autonomy,custom_instructions,model_id,effort FROM user_preferences WHERE user_id=?",(u["id"],)).fetchone()
+ if not r:return {"mode":"general","style":"balanced","detail":"balanced","autonomy":"balanced","custom_instructions":"","model_id":"","effort":1}
  return dict(r)
 @app.put("/api/preferences")
 def save_preferences(x:PreferencesData,u=Depends(auth)):
  with db() as c:
-  c.execute("INSERT INTO user_preferences(user_id,mode,style,detail,autonomy,custom_instructions) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET mode=excluded.mode,style=excluded.style,detail=excluded.detail,autonomy=excluded.autonomy,custom_instructions=excluded.custom_instructions",(u["id"],x.mode,x.style,x.detail,x.autonomy,x.custom_instructions.strip()))
+  c.execute("INSERT INTO user_preferences(user_id,mode,style,detail,autonomy,custom_instructions,model_id,effort) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET mode=excluded.mode,style=excluded.style,detail=excluded.detail,autonomy=excluded.autonomy,custom_instructions=excluded.custom_instructions,model_id=excluded.model_id,effort=excluded.effort",(u["id"],x.mode,x.style,x.detail,x.autonomy,x.custom_instructions.strip(),x.model_id,x.effort))
  return {"ok":True}
 @app.get("/api/chats")
 def chats(u=Depends(auth)):
@@ -167,15 +180,17 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
   history=c.execute("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 30",(cid,)).fetchall()
  with db() as c:
   pref=c.execute("SELECT mode,style,detail,autonomy,custom_instructions FROM user_preferences WHERE user_id=?",(u["id"],)).fetchone()
- mode=pref["mode"] if pref else "general";style=pref["style"] if pref else "balanced";detail=pref["detail"] if pref else "balanced";autonomy=pref["autonomy"] if pref else "balanced";custom=pref["custom_instructions"] if pref else ""
+ mode=pref["mode"] if pref else "general";style=pref["style"] if pref else "balanced";detail=pref["detail"] if pref else "balanced";autonomy=pref["autonomy"] if pref else "balanced";custom=pref["custom_instructions"] if pref else "";selected_model=pref["model_id"] if pref else "";effort=pref["effort"] if pref else 1
  system=("Ты — AI-помощник общего назначения. Не предполагай личность, возраст, интересы, профессию, цели или предпочтения пользователя, если он сам этого не сообщил в текущем доступном контексте. Не выдумывай память о пользователе. Отвечай на языке пользователя, точно и по существу. Если данных недостаточно, обозначь неопределённость или задай один необходимый вопрос.")
  system+=" Режим работы: "+{"general":"универсальный режим: отвечай на любые обычные запросы, выбирая подходящий формат без навязывания специализации","teacher":"режим обучения: объясняй по шагам от простого к сложному, раскрывай термины, показывай примеры и в конце при необходимости проверяй понимание; не выдавай готовый ответ вместо объяснения, если пользователь учится решать задачу","programmer":"режим программирования: помогай проектировать, писать, читать и отлаживать код; сначала уточняй язык и окружение только если это важно; давай запускаемые примеры, объясняй ошибки и отмечай риски, не утверждай что код протестирован, если он не запускался","analyst":"режим аналитика: разбивай вопрос на факты, допущения, аргументы и выводы; сравнивай варианты по критериям, показывай ограничения и отделяй подтверждённое от предположений","writer":"режим автора: помогай создавать, редактировать и структурировать тексты; сохраняй заданный смысл и аудиторию, избегай канцелярита и не добавляй неподтверждённые факты","critic":"режим критика: проверяй идеи и утверждения на слабые места, ищи контраргументы и практические риски; говори прямо, но конструктивно, не спорь ради спора"}[mode]+"."
  system+=" Стиль общения: "+{"balanced":"естественный и спокойный","friendly":"дружелюбный и живой","formal":"деловой и сдержанный","direct":"прямой, критичный, без лишней вежливости"}[style]+"."
  system+=" Подробность: "+{"balanced":"выбирай длину по сложности вопроса","short":"предпочитай короткие ответы, если подробности не нужны","detailed":"давай развёрнутые объяснения и примеры"}[detail]+"."
  system+=" Самостоятельность: "+{"ask":"если есть неоднозначность, сначала задай один важный уточняющий вопрос","balanced":"уточняй только действительно важные детали и предлагай следующий шаг, когда это полезно","proactive":"сам предлагай разумные решения и следующие шаги, не ожидая отдельной просьбы"}[autonomy]+"."
  if custom:system+=" Дополнительные пожелания пользователя (соблюдай, если они не противоречат правилам безопасности и точности): "+custom
+ system+=" Уровень усилий: "+{0:"быстрый: отвечай кратчайшим разумным путём, не усложняй простые задачи",1:"сбалансированный: уделяй достаточно внимания проверке и объяснению, соразмерно сложности задачи",2:"максимальный: тщательно разбирай сложные задачи, проверяй допущения и возможные ошибки перед ответом"}[effort]+". Это настройка поведения, а не гарантия дополнительных вычислительных ресурсов."
  payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(history)],"temperature":0.7,"stream":True}
- if MODEL_NAME:payload["model"]=MODEL_NAME
+ if selected_model:payload["model"]=selected_model
+ elif MODEL_NAME:payload["model"]=MODEL_NAME
 
  async def stream_answer():
   answer=[];completed=False
