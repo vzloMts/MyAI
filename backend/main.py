@@ -32,8 +32,10 @@ with db() as c:
  CREATE TABLE IF NOT EXISTS chats(id TEXT PRIMARY KEY,user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,title TEXT NOT NULL,created_at INTEGER NOT NULL,updated_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS messages(id INTEGER PRIMARY KEY AUTOINCREMENT,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,role TEXT NOT NULL CHECK(role IN ('user','assistant')),content TEXT NOT NULL,created_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,original_name TEXT NOT NULL,stored_name TEXT NOT NULL,size INTEGER NOT NULL,created_at INTEGER NOT NULL);
- CREATE TABLE IF NOT EXISTS user_preferences(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,style TEXT NOT NULL DEFAULT 'balanced',detail TEXT NOT NULL DEFAULT 'balanced',autonomy TEXT NOT NULL DEFAULT 'balanced',custom_instructions TEXT NOT NULL DEFAULT '');
+ CREATE TABLE IF NOT EXISTS user_preferences(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,mode TEXT NOT NULL DEFAULT 'general',style TEXT NOT NULL DEFAULT 'balanced',detail TEXT NOT NULL DEFAULT 'balanced',autonomy TEXT NOT NULL DEFAULT 'balanced',custom_instructions TEXT NOT NULL DEFAULT '');
  """)
+ pref_columns={r[1] for r in c.execute("PRAGMA table_info(user_preferences)").fetchall()}
+ if "mode" not in pref_columns:c.execute("ALTER TABLE user_preferences ADD COLUMN mode TEXT NOT NULL DEFAULT 'general'")
  columns={r[1] for r in c.execute("PRAGMA table_info(chats)").fetchall()}
  if "pinned" not in columns:c.execute("ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
 attempts={}
@@ -63,6 +65,7 @@ class Credentials(BaseModel):
 class ChatData(BaseModel): title:str=Field(default="Новый чат",min_length=1,max_length=100)
 class MessageData(BaseModel): content:str=Field(min_length=1,max_length=30000)
 class PreferencesData(BaseModel):
+ mode:str=Field(default="general",pattern=r"^(general|teacher|programmer|analyst|writer|critic)$")
  style:str=Field(default="balanced",pattern=r"^(balanced|friendly|formal|direct)$")
  detail:str=Field(default="balanced",pattern=r"^(short|balanced|detailed)$")
  autonomy:str=Field(default="balanced",pattern=r"^(ask|balanced|proactive)$")
@@ -114,13 +117,13 @@ def me(u=Depends(auth)):return {"username":u["username"]}
 @app.get("/api/preferences")
 def get_preferences(u=Depends(auth)):
  with db() as c:
-  r=c.execute("SELECT style,detail,autonomy,custom_instructions FROM user_preferences WHERE user_id=?",(u["id"],)).fetchone()
- if not r:return {"style":"balanced","detail":"balanced","autonomy":"balanced","custom_instructions":""}
+  r=c.execute("SELECT mode,style,detail,autonomy,custom_instructions FROM user_preferences WHERE user_id=?",(u["id"],)).fetchone()
+ if not r:return {"mode":"general","style":"balanced","detail":"balanced","autonomy":"balanced","custom_instructions":""}
  return dict(r)
 @app.put("/api/preferences")
 def save_preferences(x:PreferencesData,u=Depends(auth)):
  with db() as c:
-  c.execute("INSERT INTO user_preferences(user_id,style,detail,autonomy,custom_instructions) VALUES(?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET style=excluded.style,detail=excluded.detail,autonomy=excluded.autonomy,custom_instructions=excluded.custom_instructions",(u["id"],x.style,x.detail,x.autonomy,x.custom_instructions.strip()))
+  c.execute("INSERT INTO user_preferences(user_id,mode,style,detail,autonomy,custom_instructions) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id) DO UPDATE SET mode=excluded.mode,style=excluded.style,detail=excluded.detail,autonomy=excluded.autonomy,custom_instructions=excluded.custom_instructions",(u["id"],x.mode,x.style,x.detail,x.autonomy,x.custom_instructions.strip()))
  return {"ok":True}
 @app.get("/api/chats")
 def chats(u=Depends(auth)):
@@ -156,9 +159,10 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
   else:c.execute("UPDATE chats SET updated_at=? WHERE id=?",(now,cid))
   history=c.execute("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 30",(cid,)).fetchall()
  with db() as c:
-  pref=c.execute("SELECT style,detail,autonomy,custom_instructions FROM user_preferences WHERE user_id=?",(u["id"],)).fetchone()
- style=pref["style"] if pref else "balanced";detail=pref["detail"] if pref else "balanced";autonomy=pref["autonomy"] if pref else "balanced";custom=pref["custom_instructions"] if pref else ""
- system=("Ты — универсальный AI-помощник. Помогай с учёбой, работой, технологиями, программированием и обычными вопросами. Объясняй сложное понятным языком. Не соглашайся автоматически: проверяй утверждения и прямо указывай на ошибки. Не выдумывай факты; если не уверен, скажи об этом. Отвечай на языке пользователя. Подбирай формат под задачу.")
+  pref=c.execute("SELECT mode,style,detail,autonomy,custom_instructions FROM user_preferences WHERE user_id=?",(u["id"],)).fetchone()
+ mode=pref["mode"] if pref else "general";style=pref["style"] if pref else "balanced";detail=pref["detail"] if pref else "balanced";autonomy=pref["autonomy"] if pref else "balanced";custom=pref["custom_instructions"] if pref else ""
+ system=("Ты — AI-помощник общего назначения. Не предполагай личность, возраст, интересы, профессию, цели или предпочтения пользователя, если он сам этого не сообщил в текущем доступном контексте. Не выдумывай память о пользователе. Отвечай на языке пользователя, точно и по существу. Если данных недостаточно, обозначь неопределённость или задай один необходимый вопрос.")
+ system+=" Режим работы: "+{"general":"универсальный режим: отвечай на любые обычные запросы, выбирая подходящий формат без навязывания специализации","teacher":"режим обучения: объясняй по шагам от простого к сложному, раскрывай термины, показывай примеры и в конце при необходимости проверяй понимание; не выдавай готовый ответ вместо объяснения, если пользователь учится решать задачу","programmer":"режим программирования: помогай проектировать, писать, читать и отлаживать код; сначала уточняй язык и окружение только если это важно; давай запускаемые примеры, объясняй ошибки и отмечай риски, не утверждай что код протестирован, если он не запускался","analyst":"режим аналитика: разбивай вопрос на факты, допущения, аргументы и выводы; сравнивай варианты по критериям, показывай ограничения и отделяй подтверждённое от предположений","writer":"режим автора: помогай создавать, редактировать и структурировать тексты; сохраняй заданный смысл и аудиторию, избегай канцелярита и не добавляй неподтверждённые факты","critic":"режим критика: проверяй идеи и утверждения на слабые места, ищи контраргументы и практические риски; говори прямо, но конструктивно, не спорь ради спора"}[mode]+".")
  system+=" Стиль общения: "+{"balanced":"естественный и спокойный","friendly":"дружелюбный и живой","formal":"деловой и сдержанный","direct":"прямой, критичный, без лишней вежливости"}[style]+"."
  system+=" Подробность: "+{"balanced":"выбирай длину по сложности вопроса","short":"предпочитай короткие ответы, если подробности не нужны","detailed":"давай развёрнутые объяснения и примеры"}[detail]+"."
  system+=" Самостоятельность: "+{"ask":"если есть неоднозначность, сначала задай один важный уточняющий вопрос","balanced":"уточняй только действительно важные детали и предлагай следующий шаг, когда это полезно","proactive":"сам предлагай разумные решения и следующие шаги, не ожидая отдельной просьбы"}[autonomy]+"."
