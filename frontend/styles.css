@@ -191,3 +191,5 @@
 /* Streaming generation controls */
 .composer-tools .send.stop{background:var(--surface-raised);color:var(--text);border:1px solid var(--line);font-size:13px;cursor:pointer}
 .composer-tools .send.stop:hover{border-color:var(--accent);color:var(--accent)}
+
+.status-online{color:#55c98b}.status-model-offline{color:#e5ad55}.status-server-offline{color:#ed727c}.status-checking{color:var(--muted)}.footnote{display:flex;justify-content:center;gap:8px;flex-wrap:wrap}.footnote:has(#availability:empty){gap:0}
