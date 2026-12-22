@@ -36,6 +36,7 @@ $("composer").onsubmit=async e=>{
  $("sendBtn").classList.add("hidden");$("stopBtn").classList.remove("hidden");
  $("prompt").value="";$("prompt").style.height="auto";
  render({role:"user",content});
+ updateContextIndicator();
  const bubble=render({role:"assistant",content:"…"});
  let full="",completed=false;
  try{
@@ -73,7 +74,7 @@ function openSide(){$("sidebar").classList.add("open");$("scrim").classList.add(
 const effortNames=["Выкл","Низкий","Средний","Высокий"];
 function updateEffortLabel(){const value=Number($("aiEffort").value);$("aiEffortLabel").textContent=effortNames[value]||effortNames[1];const progress=(value/3)*100;const slider=$("effortSlider");slider.style.setProperty("--effort-progress",progress+"%");slider.classList.toggle("is-max",value===3)}
 $("aiEffort").oninput=updateEffortLabel;
-async function updateContextIndicator(){if(!active)return;try{const data=await api("/api/chats/"+encodeURIComponent(active)+"/context");const percent=Math.max(0,Math.min(100,data.percent||0));$("contextRing").style.setProperty("--context-progress",percent+"%");$("contextRingValue").textContent=percent+"%";$("contextPercent").textContent=percent+"%";$("contextUsed").textContent="≈ "+Number(data.used).toLocaleString("ru-RU");$("contextLeft").textContent="≈ "+Number(data.remaining).toLocaleString("ru-RU");$("contextLimit").textContent=Number(data.limit).toLocaleString("ru-RU");$("contextBarFill").style.width=percent+"%";$("contextRing").classList.toggle("context-high",percent>=85)}catch(e){console.warn("Контекст недоступен:",e.message)}}
+async function updateContextIndicator(){if(!active)return;try{const data=await api("/api/chats/"+encodeURIComponent(active)+"/context");const percent=Math.max(0,Math.min(100,data.percent||0));$("contextRing").style.setProperty("--context-progress",(percent*0.75)+"%");$("contextRingValue").textContent=percent+"%";$("contextPercent").textContent=percent+"%";$("contextUsed").textContent="≈ "+Number(data.used).toLocaleString("ru-RU");$("contextLeft").textContent="≈ "+Number(data.remaining).toLocaleString("ru-RU");$("contextLimit").textContent=Number(data.limit).toLocaleString("ru-RU");$("contextBarFill").style.width=percent+"%";$("contextRing").classList.toggle("context-high",percent>=85)}catch(e){console.warn("Контекст недоступен:",e.message)}}
 $("contextToggle").onclick=()=>{const panel=$("contextPanel"),open=panel.classList.contains("hidden");panel.classList.toggle("hidden",!open);$("contextToggle").setAttribute("aria-expanded",String(open));if(open)updateContextIndicator()};
 $("quickAiToggle").onclick=()=>{const panel=$("quickAiPanel"),open=panel.classList.contains("hidden");panel.classList.toggle("hidden",!open);$("quickAiToggle").setAttribute("aria-expanded",String(open))};
 document.addEventListener("click",e=>{if(!$("quickAiPanel").contains(e.target)&&!$("quickAiToggle").contains(e.target)){$("quickAiPanel").classList.add("hidden");$("quickAiToggle").setAttribute("aria-expanded","false")}if(!$("contextPanel").contains(e.target)&&!$("contextToggle").contains(e.target)){$("contextPanel").classList.add("hidden");$("contextToggle").setAttribute("aria-expanded","false")}});
