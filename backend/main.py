@@ -1,5 +1,6 @@
 import os,secrets,sqlite3,time,asyncio,re
 from pathlib import Path
+from urllib.parse import urlsplit
 import httpx
 from fastapi import FastAPI,HTTPException,Request,UploadFile,File,Depends
 from fastapi.responses import FileResponse
@@ -68,6 +69,11 @@ class PreferencesData(BaseModel):
  custom_instructions:str=Field(default="",max_length=2000)
 @app.middleware("http")
 async def security_headers(request:Request,call_next):
+ if request.method in {"POST","PUT","PATCH","DELETE"} and request.url.path.startswith("/api/"):
+  origin=request.headers.get("origin")
+  host=request.headers.get("host","")
+  if origin and urlsplit(origin).netloc.lower()!=host.lower():
+   raise HTTPException(403,"Запрос отклонён: источник не совпадает с сайтом.")
  response=await call_next(request)
  response.headers["X-Content-Type-Options"]="nosniff"
  response.headers["X-Frame-Options"]="DENY"
