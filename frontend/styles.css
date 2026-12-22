@@ -132,3 +132,6 @@
 /* Compact settings icon in the sidebar footer */
 .sidebar-settings{justify-content:center;padding:10px;font-size:0}
 .sidebar-settings span{font-size:19px;width:auto}
+
+/* Hide the chat title and AI label in the top bar */
+.topbar .top-title{display:none}
