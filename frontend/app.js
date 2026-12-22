@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id);let chats=[],active=null,sending=false,registerMode=false;
+const $=id=>document.getElementById(id);let chats=[],active=null,sending=false,registerMode=false,currentController=null;
 async function api(url,opts={}){const r=await fetch(url,{credentials:"same-origin",...opts,headers:{"Content-Type":"application/json",...(opts.headers||{})}});const d=await r.json().catch(()=>({}));if(!r.ok)throw Error(d.detail||"Сейчас недоступно");return d}
 function showAuth(reg){registerMode=reg;$("authTitle").textContent=reg?"Создать аккаунт":"Вход";$("authDescription").textContent=reg?"Это будет единственный аккаунт.":"Войди в личный аккаунт.";$("authSubmit").textContent=reg?"Создать аккаунт":"Войти";$("authScreen").classList.remove("hidden")}
 async function init(){try{const s=await api("/api/auth/status");if(!s.account_exists){showAuth(true);return}try{const m=await api("/api/me");$("settingsAccountName").textContent=m.username;$("authScreen").classList.add("hidden");await loadPreferences();await loadChats()}catch{showAuth(false)}}catch{$("availability").textContent="Сейчас недоступно"}}
@@ -24,9 +24,46 @@ function renderMarkdown(target,content){
   });
  }catch{target.textContent=source}
 }
-function render(m){$("welcome").classList.add("hidden");const row=document.createElement("article");row.className="message "+(m.role==="user"?"user":"assistant");const av=document.createElement("div");av.className="avatar";av.textContent=m.role==="user"?"Я":"AI";const body=document.createElement("div");body.className="message-body";const bubble=document.createElement("div");bubble.className="bubble markdown";renderMarkdown(bubble,m.content);body.append(bubble);if(m.role==="assistant"){const a=document.createElement("div");a.className="message-actions";const b=document.createElement("button");b.className="copy";b.textContent="Копировать";b.onclick=()=>navigator.clipboard.writeText(m.content);a.append(b);body.append(a)}row.append(av,body);$("messages").append(row);$("conversation").scrollTop=$("conversation").scrollHeight;return bubble}
-$("newChat").onclick=newChat;
-$("composer").onsubmit=async e=>{e.preventDefault();const content=$("prompt").value.trim();if(!content||sending||!active)return;sending=true;$("sendBtn").disabled=true;$("prompt").value="";$("prompt").style.height="auto";render({role:"user",content});const bubble=render({role:"assistant",content:"…"});try{const r=await api("/api/chats/"+active+"/messages",{method:"POST",body:JSON.stringify({content})});renderMarkdown(bubble,r.content);const a=document.createElement("div");a.className="message-actions";const b=document.createElement("button");b.className="copy";b.textContent="Копировать";b.onclick=()=>navigator.clipboard.writeText(r.content);a.append(b);bubble.parentElement.append(a);chats=await api("/api/chats");const c=chats.find(x=>x.id===active);if(c)$("currentTitle").textContent=c.title;draw()}catch{bubble.textContent="Сейчас недоступно";$("availability").textContent="Сейчас недоступно"}finally{sending=false;$("sendBtn").disabled=false;$("prompt").focus()}};
+function render(m){$("welcome").classList.add("hidden");const row=document.createElement("article");row.className="message "+(m.role==="user"?"user":"assistant");const av=document.createElement("div");av.className="avatar";av.textContent=m.role==="user"?"Я":"AI";const body=document.createElement("div");body.className="message-body";const bubble=document.createElement("div");bubble.className="bubble markdown";renderMarkdown(bubble,m.content);body.append(bubble);if(m.role==="assistant"){const a=document.createElement("div");a.className="message-actions";const b=document.createElement("button");b.className="copy";b.textContent="Копировать";b.onclick=()=>navigator.clipboard.writeText(bubble.innerText);a.append(b);body.append(a)}row.append(av,body);$("messages").append(row);$("conversation").scrollTop=$("conversation").scrollHeight;return bubble}
+$("newChat").onclick=()=>{if(currentController)currentController.abort();newChat()};$("stopBtn").onclick=()=>{if(currentController)currentController.abort()};
+$("composer").onsubmit=async e=>{
+ e.preventDefault();
+ const content=$("prompt").value.trim();
+ if(!content||sending||!active)return;
+ sending=true;currentController=new AbortController();
+ $("sendBtn").classList.add("hidden");$("stopBtn").classList.remove("hidden");
+ $("prompt").value="";$("prompt").style.height="auto";
+ render({role:"user",content});
+ const bubble=render({role:"assistant",content:"…"});
+ let full="",completed=false;
+ try{
+  const response=await fetch("/api/chats/"+encodeURIComponent(active)+"/messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({content}),signal:currentController.signal});
+  if(!response.ok){const err=await response.json().catch(()=>({}));throw Error(err.detail||"Сейчас недоступно")}
+  const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
+  while(true){
+   const part=await reader.read();
+   if(part.done)break;
+   buffer+=decoder.decode(part.value,{stream:true});
+   const frames=buffer.split(/\r?\n\r?\n/);buffer=frames.pop()||"";
+   for(const frame of frames){
+    const line=frame.split(/\r?\n/).find(v=>v.startsWith("data:"));
+    if(!line)continue;
+    let event;try{event=JSON.parse(line.slice(5).trim())}catch{continue}
+    if(event.type==="delta"){full+=event.content;renderMarkdown(bubble,full);$("conversation").scrollTop=$("conversation").scrollHeight}
+    else if(event.type==="done")completed=true;
+    else if(event.type==="error")throw Error(event.message||"Ошибка генерации");
+   }
+  }
+  if(!currentController.signal.aborted&&!completed)throw Error("Поток ответа завершился неожиданно");
+  if(completed){chats=await api("/api/chats");const c=chats.find(x=>x.id===active);if(c)$("currentTitle").textContent=c.title;draw()}
+  else $("availability").textContent="Генерация остановлена";
+ }catch(err){
+  if(err.name==="AbortError"){$("availability").textContent="Генерация остановлена"}
+  else{$("availability").textContent=err.message||"Сейчас недоступно";if(!full)bubble.textContent="Сейчас недоступно"}
+ }finally{
+  currentController=null;sending=false;$("stopBtn").classList.add("hidden");$("sendBtn").classList.remove("hidden");$("prompt").focus();
+ }
+};
 $("prompt").oninput=()=>{$("prompt").style.height="auto";$("prompt").style.height=Math.min($("prompt").scrollHeight,180)+"px"};$("prompt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit()}};
 $("fileInput").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>10485760){$("availability").textContent="Максимальный размер файла — 10 МБ";e.target.value="";return}const fd=new FormData();fd.append("file",f);try{const r=await fetch("/api/chats/"+active+"/files",{method:"POST",body:fd,credentials:"same-origin"});if(!r.ok)throw Error();$("attachmentRow").textContent=f.name+" — сохранён"}catch{$("availability").textContent="Сейчас недоступно"}e.target.value=""};
 $("logout").onclick=async()=>{await api("/api/auth/logout",{method:"POST"});location.reload()};$("logoutAll").onclick=async()=>{await api("/api/auth/logout-all",{method:"POST"});location.reload()};
