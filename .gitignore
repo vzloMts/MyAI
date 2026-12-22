@@ -1,0 +1,11 @@
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.env
+backend/data/
+backend/uploads/
+data/
+uploads/
+*.sqlite3
+*.db
