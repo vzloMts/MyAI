@@ -155,3 +155,13 @@
 .chat-menu button{display:block;width:100%;padding:9px 10px;border:0;border-radius:7px;background:transparent;color:var(--text);font:inherit;font-size:12px;text-align:left;cursor:pointer}
 .chat-menu button:hover{background:var(--surface-raised)}.chat-menu button.danger{color:var(--logout-red)}
 @media(hover:none){.chat-more{opacity:1}}
+
+
+/* Keep settings anchored at the bottom, regardless of chat history state */
+.sidebar{min-height:0}
+.chat-list{flex:1 1 auto;min-height:0}
+.sidebar-footer{flex:0 0 auto;margin-top:auto;padding-top:10px;padding-bottom:2px}
+.sidebar-settings{width:100%;height:42px;justify-content:flex-start;gap:11px;margin:0;padding:9px 11px;font-size:14px}
+.sidebar-settings span{width:20px;flex:0 0 20px;font-size:18px;letter-spacing:0}
+.sidebar-settings b{font-size:13px;font-weight:500}
+@media(max-width:700px){.sidebar-settings{width:100%;height:42px;justify-content:flex-start;margin:0;padding:9px 11px}.sidebar-settings b{display:inline}}
