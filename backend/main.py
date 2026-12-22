@@ -1,9 +1,9 @@
-import os,secrets,sqlite3,time,asyncio,re
+import os,secrets,sqlite3,time,asyncio,re,json
 from pathlib import Path
 from urllib.parse import urlsplit
 import httpx
 from fastapi import FastAPI,HTTPException,Request,UploadFile,File,Depends
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse,StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
 from dotenv import load_dotenv
@@ -164,19 +164,51 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
  system+=" Подробность: "+{"balanced":"выбирай длину по сложности вопроса","short":"предпочитай короткие ответы, если подробности не нужны","detailed":"давай развёрнутые объяснения и примеры"}[detail]+"."
  system+=" Самостоятельность: "+{"ask":"если есть неоднозначность, сначала задай один важный уточняющий вопрос","balanced":"уточняй только действительно важные детали и предлагай следующий шаг, когда это полезно","proactive":"сам предлагай разумные решения и следующие шаги, не ожидая отдельной просьбы"}[autonomy]+"."
  if custom:system+=" Дополнительные пожелания пользователя (соблюдай, если они не противоречат правилам безопасности и точности): "+custom
- payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(history)],"temperature":0.7,"stream":False}
+ payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(history)],"temperature":0.7,"stream":True}
  if MODEL_NAME:payload["model"]=MODEL_NAME
- try:
-  async with generation_lock:
-   async with httpx.AsyncClient(timeout=httpx.Timeout(180,connect=5)) as client:
-    res=await client.post(MODEL+"/chat/completions",json=payload);res.raise_for_status();answer=res.json()["choices"][0]["message"]["content"]
-  if not isinstance(answer,str):raise ValueError()
- except HTTPException:raise
- except Exception:raise HTTPException(503,"Сейчас недоступно")
- with db() as c:
-  c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"assistant",answer,int(time.time())))
-  c.execute("UPDATE chats SET updated_at=? WHERE id=?",(int(time.time()),cid))
- return {"role":"assistant","content":answer}
+
+ async def stream_answer():
+  answer=[];completed=False
+  try:
+   async with generation_lock:
+    async with httpx.AsyncClient(timeout=httpx.Timeout(180,connect=5)) as client:
+     async with client.stream("POST",MODEL+"/chat/completions",json=payload) as res:
+      if res.status_code>=400:
+       yield "data: "+json.dumps({"type":"error","message":"Модель вернула ошибку. Проверь, что она доступна в LM Studio."},ensure_ascii=False)+"\n\n"
+       return
+      async for line in res.aiter_lines():
+       if not line.startswith("data:"):continue
+       raw=line[5:].strip()
+       if raw=="[DONE]":
+        completed=True
+        break
+       try:
+        chunk=json.loads(raw)
+        delta=chunk.get("choices",[{}])[0].get("delta",{}).get("content")
+       except (ValueError,TypeError,IndexError,AttributeError):
+        continue
+       if isinstance(delta,str) and delta:
+        answer.append(delta)
+        yield "data: "+json.dumps({"type":"delta","content":delta},ensure_ascii=False)+"\n\n"
+  except asyncio.CancelledError:
+   if answer:
+    with db() as c:
+     c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"assistant","".join(answer),int(time.time())))
+     c.execute("UPDATE chats SET updated_at=? WHERE id=?",(int(time.time()),cid))
+   raise
+  except Exception:
+   yield "data: "+json.dumps({"type":"error","message":"Не удалось получить ответ от модели. Проверь подключение к LM Studio."},ensure_ascii=False)+"\n\n"
+   return
+  if completed:
+   final="".join(answer)
+   with db() as c:
+    c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"assistant",final,int(time.time())))
+    c.execute("UPDATE chats SET updated_at=? WHERE id=?",(int(time.time()),cid))
+   yield "data: "+json.dumps({"type":"done"},ensure_ascii=False)+"\n\n"
+  else:
+   yield "data: "+json.dumps({"type":"error","message":"Поток ответа неожиданно завершился."},ensure_ascii=False)+"\n\n"
+
+ return StreamingResponse(stream_answer(),media_type="text/event-stream",headers={"Cache-Control":"no-cache","X-Accel-Buffering":"no"})
 @app.delete("/api/chats/{cid}")
 def delete_chat(cid:str,u=Depends(auth)):
  with db() as c:
