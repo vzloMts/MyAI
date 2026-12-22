@@ -93,7 +93,6 @@ def auth_status():
 def register(x:Credentials,req:Request):
  ip=rate_limit(req)
  with db() as c:
-  if c.execute("SELECT COUNT(*) FROM users").fetchone()[0]:raise HTTPException(403,"Регистрация уже закрыта")
   try:uid=c.execute("INSERT INTO users(username,password_hash,created_at) VALUES(?,?,?)",(x.username,hashing.hash(x.password),int(time.time()))).lastrowid
   except sqlite3.IntegrityError:raise HTTPException(409,"Логин занят")
  attempts.pop(ip,None);req.session.clear();req.session.update(uid=uid,ver=0);return {"ok":True}
