@@ -31,3 +31,9 @@
 .logout-button{border:1px solid var(--logout-outline);color:var(--logout-text);background:transparent}
 .logout-button:hover{background:var(--surface-raised);border-color:var(--logout-text)}
 .logout-icon{border-color:var(--logout-outline)}
+
+
+/* Accent color also drives the brand marks */
+:root{--brand-gradient:linear-gradient(140deg,#b9aaff,#6552d9)}
+.brand b,.top-title b,.welcome-mark{background:var(--brand-gradient)}
+.avatar{background:var(--soft);color:var(--text)}
