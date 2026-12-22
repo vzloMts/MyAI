@@ -5,10 +5,12 @@ from fastapi import FastAPI,HTTPException,Request,UploadFile,File,Depends
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
+from dotenv import load_dotenv
 from pwdlib import PasswordHash
 from starlette.middleware.sessions import SessionMiddleware
 
 ROOT=Path(__file__).resolve().parent.parent
+load_dotenv(ROOT/".env")
 DATA=Path(os.getenv("MYAI_DATA_DIR",str(ROOT/"data"))).resolve()
 FILES=Path(os.getenv("MYAI_UPLOAD_DIR",str(ROOT/"uploads"))).resolve()
 DB=DATA/"ai.sqlite3"; FRONT=ROOT/"frontend"; LIMIT=10*1024*1024
