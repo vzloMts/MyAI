@@ -73,7 +73,7 @@ class PreferencesData(BaseModel):
  autonomy:str=Field(default="balanced",pattern=r"^(ask|balanced|proactive)$")
  custom_instructions:str=Field(default="",max_length=2000)
  model_id:str=Field(default="",max_length=200)
- effort:int=Field(default=1,ge=0,le=2)
+ effort:int=Field(default=1,ge=0,le=3)
 @app.middleware("http")
 async def security_headers(request:Request,call_next):
  if request.method in {"POST","PUT","PATCH","DELETE"} and request.url.path.startswith("/api/"):
@@ -187,7 +187,7 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
  system+=" Подробность: "+{"balanced":"выбирай длину по сложности вопроса","short":"предпочитай короткие ответы, если подробности не нужны","detailed":"давай развёрнутые объяснения и примеры"}[detail]+"."
  system+=" Самостоятельность: "+{"ask":"если есть неоднозначность, сначала задай один важный уточняющий вопрос","balanced":"уточняй только действительно важные детали и предлагай следующий шаг, когда это полезно","proactive":"сам предлагай разумные решения и следующие шаги, не ожидая отдельной просьбы"}[autonomy]+"."
  if custom:system+=" Дополнительные пожелания пользователя (соблюдай, если они не противоречат правилам безопасности и точности): "+custom
- system+=" Уровень усилий: "+{0:"быстрый: отвечай кратчайшим разумным путём, не усложняй простые задачи",1:"сбалансированный: уделяй достаточно внимания проверке и объяснению, соразмерно сложности задачи",2:"максимальный: тщательно разбирай сложные задачи, проверяй допущения и возможные ошибки перед ответом"}[effort]+". Это настройка поведения, а не гарантия дополнительных вычислительных ресурсов."
+ if effort>0:system+=" Уровень усилий: "+{1:"низкий: отвечай быстро и по существу, проверяя только ключевые моменты",2:"средний: уделяй разумное внимание проверке фактов, допущений и объяснению",3:"высокий: тщательнее разбирай сложные задачи, проверяй допущения, альтернативы и возможные ошибки перед ответом"}[effort]+". Это настройка поведения, а не гарантия дополнительных вычислительных ресурсов."
  payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(history)],"temperature":0.7,"stream":True}
  if selected_model:payload["model"]=selected_model
  elif MODEL_NAME:payload["model"]=MODEL_NAME
