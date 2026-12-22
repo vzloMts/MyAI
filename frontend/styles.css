@@ -23,3 +23,11 @@
 .logout-all{color:var(--logout-red)}
 .theme-light .sidebar{background:var(--sidebar-bg)}
 .theme-light .composer{background:var(--composer-bg)}
+
+
+/* Neutral outlined sign-out control */
+:root{--logout-outline:#85858f;--logout-text:#d0d0d7}
+:root[data-theme=light]{--logout-outline:#62616d;--logout-text:#45444f}
+.logout-button{border:1px solid var(--logout-outline);color:var(--logout-text);background:transparent}
+.logout-button:hover{background:var(--surface-raised);border-color:var(--logout-text)}
+.logout-icon{border-color:var(--logout-outline)}
