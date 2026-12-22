@@ -87,7 +87,14 @@ async def security_headers(request:Request,call_next):
  return response
 
 @app.get("/api/health")
-def health():return {"ok":True}
+async def health():
+ try:
+  async with httpx.AsyncClient(timeout=2.5) as client:
+   response=await client.get(MODEL+"/models")
+  model_ok=response.status_code<400
+ except Exception:
+  model_ok=False
+ return {"ok":True,"model":model_ok}
 @app.get("/api/auth/status")
 def auth_status():
  with db() as c:n=c.execute("SELECT COUNT(*) FROM users").fetchone()[0]
