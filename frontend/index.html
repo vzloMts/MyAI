@@ -7,20 +7,18 @@
 <div class="settings-layout">
 <nav class="settings-nav" aria-label="Разделы настроек">
 <button class="settings-nav-item active" data-settings-page="appearance"><span>◐</span> Внешний вид</button>
-<button class="settings-nav-item" data-settings-page="personalization"><span>✦</span> Персонализация</button>
+
 <button class="settings-nav-item" data-settings-page="account"><span>◉</span> Аккаунт</button>
 </nav>
 <div class="settings-content">
 <section class="settings-page active" data-settings-panel="appearance"><div class="settings-page-heading"><h3>Внешний вид</h3><p>Настрой интерфейс под себя.</p></div>
 <div class="settings-option"><div><strong>Тема</strong><small>Выбери оформление сайта.</small></div><button class="side-action settings-theme" id="themeToggle">◐　Сменить тему</button></div>
 <div class="settings-option"><div><strong>Цветовой акцент</strong><small>Цвет кнопок и выделенных элементов.</small></div><select id="accent"><option value="violet">Фиолетовый</option><option value="blue">Синий</option><option value="teal">Бирюзовый</option><option value="none">Без акцента</option></select></div>
-</section>
-<section class="settings-page" data-settings-panel="personalization"><div class="settings-page-heading"><h3>Персонализация</h3><p>Управление тем, как AI взаимодействует с тобой.</p></div>
-<div class="settings-option"><div><strong>Память</strong><small>Запоминание полезной информации между чатами.</small></div><button class="unavailable-control" disabled>Сейчас недоступно</button></div>
+<div class="personalization-compact"><div class="personalization-heading"><strong>Персонализация</strong><small>Как AI взаимодействует с тобой.</small></div><div class="settings-option"><div><strong>Память</strong><small>Запоминание полезной информации между чатами.</small></div><button class="unavailable-control" disabled>Сейчас недоступно</button></div></div>
 </section>
 <section class="settings-page" data-settings-panel="account"><div class="settings-page-heading"><h3>Аккаунт</h3><p>Управление входом и доступом к аккаунту.</p></div>
 <div class="settings-account"><span class="account-avatar">Я</span><div><strong id="settingsAccountName">Аккаунт</strong><small>Личный аккаунт AI</small></div></div>
-<div class="settings-option account-action"><div><strong>Выйти</strong><small>Завершить сеанс на этом устройстве.</small></div><button class="logout-button" id="logout"><span class="logout-icon" aria-hidden="true">↗</span><span>Выйти</span></button></div>
+<div class="settings-option account-action"><div><strong>Выйти</strong><small>Завершить сеанс на этом устройстве.</small></div><button class="logout-button" id="logout">Выйти</button></div>
 <div class="settings-option account-action"><div><strong>Все устройства</strong><small>Завершить сеансы на всех устройствах.</small></div><button class="logout-all" id="logoutAll">Выйти со всех устройств</button></div>
 </section>
 </div></div></div></section><script src="/app.js" defer></script></body></html>
