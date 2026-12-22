@@ -18,6 +18,9 @@ DB=DATA/"ai.sqlite3"; FRONT=ROOT/"frontend"; LIMIT=10*1024*1024
 SECRET=os.getenv("MYAI_SESSION_SECRET","")
 MODEL=os.getenv("LM_STUDIO_BASE_URL","http://127.0.0.1:1234/v1").rstrip("/")
 MODEL_NAME=os.getenv("LM_STUDIO_MODEL","")
+CONTEXT_LIMIT=max(8192,min(262144,int(os.getenv("MYAI_CONTEXT_TOKENS","32768"))))
+CONTEXT_OUTPUT_RESERVE=min(4096,CONTEXT_LIMIT//4)
+CONTEXT_INPUT_BUDGET=CONTEXT_LIMIT-CONTEXT_OUTPUT_RESERVE
 if len(SECRET)<32: raise RuntimeError("Set MYAI_SESSION_SECRET (at least 32 characters).")
 DATA.mkdir(parents=True,exist_ok=True); FILES.mkdir(parents=True,exist_ok=True)
 hashing=PasswordHash.recommended()
@@ -161,6 +164,22 @@ def pin_chat(cid:str,body:dict,u=Depends(auth)):
   if not c.execute("SELECT 1 FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone():raise HTTPException(404,"Чат не найден")
   c.execute("UPDATE chats SET pinned=? WHERE id=? AND user_id=?",(pinned,cid,u["id"]))
  return {"ok":True,"pinned":bool(pinned)}
+def estimate_tokens(value):
+ return max(1,(len(value)+2)//3)
+def context_snapshot(cid,user_id):
+ with db() as c:
+  rows=c.execute("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 30",(cid,)).fetchall()
+ used=estimate_tokens("Ты — AI-помощник общего назначения. Системные инструкции и форматирование также занимают контекст.")
+ for row in rows:
+  used+=estimate_tokens(row["content"])+8
+ used=min(used,CONTEXT_INPUT_BUDGET)
+ remaining=max(0,CONTEXT_INPUT_BUDGET-used)
+ return {"used":used,"remaining":remaining,"limit":CONTEXT_INPUT_BUDGET,"percent":round(used/CONTEXT_INPUT_BUDGET*100,1)}
+@app.get("/api/chats/{cid}/context")
+def get_context(cid:str,u=Depends(auth)):
+ with db() as c:
+  if not c.execute("SELECT 1 FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone():raise HTTPException(404,"Чат не найден")
+ return context_snapshot(cid,u["id"])
 @app.get("/api/chats/{cid}/messages")
 def get_messages(cid:str,u=Depends(auth)):
  with db() as c:
@@ -188,7 +207,14 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
  system+=" Самостоятельность: "+{"ask":"если есть неоднозначность, сначала задай один важный уточняющий вопрос","balanced":"уточняй только действительно важные детали и предлагай следующий шаг, когда это полезно","proactive":"сам предлагай разумные решения и следующие шаги, не ожидая отдельной просьбы"}[autonomy]+"."
  if custom:system+=" Дополнительные пожелания пользователя (соблюдай, если они не противоречат правилам безопасности и точности): "+custom
  if effort>0:system+=" Уровень усилий: "+{1:"низкий: отвечай быстро и по существу, проверяя только ключевые моменты",2:"средний: уделяй разумное внимание проверке фактов, допущений и объяснению",3:"высокий: тщательнее разбирай сложные задачи, проверяй допущения, альтернативы и возможные ошибки перед ответом"}[effort]+". Это настройка поведения, а не гарантия дополнительных вычислительных ресурсов."
- payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(history)],"temperature":0.7,"stream":True}
+ # Keep the newest messages within the configured context budget; older history remains saved in SQLite.
+ budget=CONTEXT_INPUT_BUDGET-estimate_tokens(system)
+ selected=[]
+ for row in history:
+  cost=estimate_tokens(row["content"])+8
+  if cost>budget:break
+  selected.append(row);budget-=cost
+ payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(selected)],"temperature":0.7,"stream":True}
  if selected_model:payload["model"]=selected_model
  elif MODEL_NAME:payload["model"]=MODEL_NAME
 
