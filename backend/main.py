@@ -33,6 +33,8 @@ with db() as c:
  CREATE TABLE IF NOT EXISTS uploads(id TEXT PRIMARY KEY,chat_id TEXT NOT NULL REFERENCES chats(id) ON DELETE CASCADE,original_name TEXT NOT NULL,stored_name TEXT NOT NULL,size INTEGER NOT NULL,created_at INTEGER NOT NULL);
  CREATE TABLE IF NOT EXISTS user_preferences(user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,style TEXT NOT NULL DEFAULT 'balanced',detail TEXT NOT NULL DEFAULT 'balanced',autonomy TEXT NOT NULL DEFAULT 'balanced',custom_instructions TEXT NOT NULL DEFAULT '');
  """)
+ columns={r[1] for r in c.execute("PRAGMA table_info(chats)").fetchall()}
+ if "pinned" not in columns:c.execute("ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
 attempts={}
 def rate_limit(req):
  ip=req.client.host if req.client else "unknown";now=time.time()
@@ -97,13 +99,20 @@ def save_preferences(x:PreferencesData,u=Depends(auth)):
  return {"ok":True}
 @app.get("/api/chats")
 def chats(u=Depends(auth)):
- with db() as c:r=c.execute("SELECT id,title,created_at,updated_at FROM chats WHERE user_id=? ORDER BY updated_at DESC",(u["id"],)).fetchall()
+ with db() as c:r=c.execute("SELECT id,title,created_at,updated_at,pinned FROM chats WHERE user_id=? ORDER BY pinned DESC,updated_at DESC",(u["id"],)).fetchall()
  return [dict(x) for x in r]
 @app.post("/api/chats")
 def new_chat(x:ChatData,u=Depends(auth)):
  cid=secrets.token_urlsafe(18);now=int(time.time())
  with db() as c:c.execute("INSERT INTO chats VALUES(?,?,?,?,?)",(cid,u["id"],x.title,now,now))
  return {"id":cid,"title":x.title,"created_at":now,"updated_at":now}
+@app.put("/api/chats/{cid}/pin")
+def pin_chat(cid:str,body:dict,u=Depends(auth)):
+ pinned=1 if body.get("pinned") else 0
+ with db() as c:
+  if not c.execute("SELECT 1 FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone():raise HTTPException(404,"Чат не найден")
+  c.execute("UPDATE chats SET pinned=? WHERE id=? AND user_id=?",(pinned,cid,u["id"]))
+ return {"ok":True,"pinned":bool(pinned)}
 @app.get("/api/chats/{cid}/messages")
 def get_messages(cid:str,u=Depends(auth)):
  with db() as c:
