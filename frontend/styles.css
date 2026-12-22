@@ -186,3 +186,8 @@
 .code-copy:hover{border-color:var(--accent)}
 .bubble.markdown hr{border:0;border-top:1px solid var(--line);margin:16px 0}
 .bubble.markdown img{max-width:100%;height:auto;border-radius:8px}
+
+
+/* Streaming generation controls */
+.composer-tools .send.stop{background:var(--surface-raised);color:var(--text);border:1px solid var(--line);font-size:13px;cursor:pointer}
+.composer-tools .send.stop:hover{border-color:var(--accent);color:var(--accent)}
