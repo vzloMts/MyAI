@@ -1,4 +1,4 @@
-import os,secrets,sqlite3,time
+import os,secrets,sqlite3,time,asyncio,re
 from pathlib import Path
 import httpx
 from fastapi import FastAPI,HTTPException,Request,UploadFile,File,Depends
@@ -36,11 +36,20 @@ with db() as c:
  columns={r[1] for r in c.execute("PRAGMA table_info(chats)").fetchall()}
  if "pinned" not in columns:c.execute("ALTER TABLE chats ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
 attempts={}
+generation_attempts={}
+generation_lock=asyncio.Semaphore(1)
 def rate_limit(req):
  ip=req.client.host if req.client else "unknown";now=time.time()
  attempts[ip]=[x for x in attempts.get(ip,[]) if now-x<900]
- if len(attempts[ip])>=8: raise HTTPException(429,"Слишком много попыток. Попробуй позже.")
+ if len(attempts[ip])>=8: raise HTTPException(429,"Слишком много попыток входа. Попробуй через 15 минут.")
  return ip
+def rate_limit_generation(user_id):
+ now=time.time();window=60
+ recent=[x for x in generation_attempts.get(user_id,[]) if now-x<window]
+ if len(recent)>=6:raise HTTPException(429,"Слишком много сообщений за короткое время. Подожди минуту.")
+ recent.append(now);generation_attempts[user_id]=recent
+ if len(generation_attempts)>1000:
+  for key in list(generation_attempts)[:500]:generation_attempts.pop(key,None)
 def auth(req:Request):
  uid=req.session.get("uid");ver=req.session.get("ver")
  if not uid: raise HTTPException(401,"Требуется вход")
@@ -57,6 +66,17 @@ class PreferencesData(BaseModel):
  detail:str=Field(default="balanced",pattern=r"^(short|balanced|detailed)$")
  autonomy:str=Field(default="balanced",pattern=r"^(ask|balanced|proactive)$")
  custom_instructions:str=Field(default="",max_length=2000)
+@app.middleware("http")
+async def security_headers(request:Request,call_next):
+ response=await call_next(request)
+ response.headers["X-Content-Type-Options"]="nosniff"
+ response.headers["X-Frame-Options"]="DENY"
+ response.headers["Referrer-Policy"]="strict-origin-when-cross-origin"
+ response.headers["Permissions-Policy"]="camera=(), microphone=(), geolocation=()"
+ response.headers["Cross-Origin-Resource-Policy"]="same-origin"
+ response.headers["Cache-Control"]="no-store" if request.url.path.startswith("/api/") else "no-cache"
+ return response
+
 @app.get("/api/health")
 def health():return {"ok":True}
 @app.get("/api/auth/status")
@@ -121,6 +141,7 @@ def get_messages(cid:str,u=Depends(auth)):
  return [dict(x) for x in r]
 @app.post("/api/chats/{cid}/messages")
 async def send(cid:str,x:MessageData,u=Depends(auth)):
+ rate_limit_generation(u["id"])
  with db() as c:
   ch=c.execute("SELECT title FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone()
   if not ch:raise HTTPException(404,"Чат не найден")
@@ -140,9 +161,11 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
  payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(history)],"temperature":0.7,"stream":False}
  if MODEL_NAME:payload["model"]=MODEL_NAME
  try:
-  async with httpx.AsyncClient(timeout=180) as client:
-   res=await client.post(MODEL+"/chat/completions",json=payload);res.raise_for_status();answer=res.json()["choices"][0]["message"]["content"]
+  async with generation_lock:
+   async with httpx.AsyncClient(timeout=httpx.Timeout(180,connect=5)) as client:
+    res=await client.post(MODEL+"/chat/completions",json=payload);res.raise_for_status();answer=res.json()["choices"][0]["message"]["content"]
   if not isinstance(answer,str):raise ValueError()
+ except HTTPException:raise
  except Exception:raise HTTPException(503,"Сейчас недоступно")
  with db() as c:
   c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"assistant",answer,int(time.time())))
@@ -159,11 +182,23 @@ def delete_chat(cid:str,u=Depends(auth)):
 async def upload(cid:str,file:UploadFile=File(...),u=Depends(auth)):
  with db() as c:
   if not c.execute("SELECT 1 FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone():raise HTTPException(404,"Чат не найден")
+  usage=c.execute("SELECT COUNT(*) AS n,COALESCE(SUM(size),0) AS total FROM uploads WHERE chat_id=?",(cid,)).fetchone()
+  if usage["n"]>=20:raise HTTPException(413,"В одном чате можно хранить не более 20 файлов.")
+  if usage["total"]>=50*1024*1024:raise HTTPException(413,"Достигнут общий лимит файлов чата — 50 МБ.")
  data=await file.read(LIMIT+1)
  if not data:raise HTTPException(400,"Пустой файл")
  if len(data)>LIMIT:raise HTTPException(413,"Максимальный размер файла — 10 МБ")
- fid=secrets.token_urlsafe(18);stored=fid+".bin";name=Path(file.filename or "file").name[:180];(FILES/stored).write_bytes(data)
- with db() as c:c.execute("INSERT INTO uploads VALUES(?,?,?,?,?,?)",(fid,cid,name,stored,len(data),int(time.time())))
+ if usage["total"]+len(data)>50*1024*1024:raise HTTPException(413,"Общий лимит файлов чата — 50 МБ.")
+ raw_name=(file.filename or "file").replace("\\\\","/")
+ name=Path(raw_name).name
+ name=re.sub(r"[\\x00-\\x1f\\x7f]","",name).strip()[:180] or "file"
+ fid=secrets.token_urlsafe(18);stored=fid+".bin"
+ (FILES/stored).write_bytes(data)
+ try:
+  with db() as c:c.execute("INSERT INTO uploads VALUES(?,?,?,?,?,?)",(fid,cid,name,stored,len(data),int(time.time())))
+ except Exception:
+  (FILES/stored).unlink(missing_ok=True)
+  raise
  return {"id":fid,"name":name,"size":len(data)}
 @app.get("/")
 def index():return FileResponse(FRONT/"index.html")
