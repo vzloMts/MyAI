@@ -253,3 +253,10 @@
  line-height:1.5;
  font-weight:700;
 }
+
+
+/* Context meter fills from left to right and keeps the new-chat action quiet */
+.context-bar{direction:ltr}
+.context-bar span{transform-origin:left center}
+.context-new-chat{justify-self:start;color:var(--accent);font-size:12px;text-decoration:none;padding:2px 0}
+.context-new-chat:hover{text-decoration:underline}
