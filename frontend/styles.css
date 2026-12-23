@@ -518,4 +518,4 @@
 
 /* Precisely centered stop square */
 .composer-tools .send.is-stop,.composer-tools button.send.is-stop{position:relative!important}
-.composer-tools .send.is-stop::before,.composer-tools button.send.is-stop::before{content:""!important;position:absolute!important;left:50%!important;top:50%!important;inset:auto!important;width:12px!important;height:12px!important;display:block!important;background:currentColor!important;border:0!important;border-radius:2px!important;transform:translate(-50%,-50%)!important;font-size:0!important;line-height:0!important}
+.composer-tools .send.is-stop::before,.composer-tools button.send.is-stop::before{content:""!important;position:absolute!important;left:50%!important;top:50%!important;right:auto!important;bottom:auto!important;width:12px!important;height:12px!important;display:block!important;background:currentColor!important;border:0!important;border-radius:2px!important;transform:translate(-50%,-50%)!important;font-size:0!important;line-height:0!important}
