@@ -278,3 +278,15 @@
 .copy,.code-copy{transition:color .15s,border-color .15s,background .15s}
 .copy:hover{color:var(--accent)}
 @media(max-width:700px){.composer{border-radius:25px;padding:10px 11px}.composer textarea{min-height:42px}}
+
+/* Context limit notice at the end of the conversation */
+.context-full-notice{max-width:760px;margin:18px auto 22px;padding:16px 18px;border:1px solid var(--line);border-radius:18px;background:var(--surface);display:flex;align-items:center;justify-content:space-between;gap:18px}
+.context-full-notice.hidden{display:none}
+.context-full-notice strong{font-size:13px;font-weight:650}
+.context-full-notice p{margin:5px 0 0;color:var(--muted);font-size:12px;line-height:1.5}
+.context-full-actions{display:flex;flex-shrink:0;gap:8px;align-items:center}
+.context-full-actions button{border:1px solid var(--line);border-radius:999px;padding:8px 13px;background:transparent;color:var(--text);font:inherit;font-size:12px;cursor:pointer;transition:background .16s,border-color .16s}
+.context-full-actions button:hover{background:var(--soft);border-color:var(--accent)}
+.context-full-actions #contextStartNew{background:var(--accent);border-color:var(--accent);color:#171421}
+.context-full-actions #contextStartNew:hover{filter:brightness(1.08)}
+@media(max-width:700px){.context-full-notice{margin:12px 10px 18px;align-items:flex-start;flex-direction:column}.context-full-actions{width:100%;flex-wrap:wrap}}
