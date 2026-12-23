@@ -613,3 +613,22 @@
 @media(prefers-reduced-motion:reduce){
   .effort-fill,.effort-thumb{transition:none}
 }
+
+
+/* Animated assistant response preparation indicator */
+.bubble.typing-bubble{
+ display:flex;
+ align-items:center;
+ justify-content:flex-start;
+ gap:12px;
+ min-height:46px;
+ padding:11px 15px;
+ white-space:normal;
+}
+.typing-label{color:var(--muted);font-size:13px;font-weight:500;letter-spacing:.01em}
+.typing-dots{display:inline-flex;align-items:center;justify-content:center;gap:5px;height:16px;min-width:28px}
+.typing-dots i{display:block;width:6px;height:6px;border-radius:50%;background:var(--accent);opacity:.28;transform:translateY(0);animation:typingDotPulse 1.05s ease-in-out infinite}
+.typing-dots i:nth-child(2){animation-delay:.18s}
+.typing-dots i:nth-child(3){animation-delay:.36s}
+@keyframes typingDotPulse{0%,60%,100%{opacity:.28;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
+@media(prefers-reduced-motion:reduce){.typing-dots i{animation:none;opacity:.75}}
