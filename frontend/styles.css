@@ -478,3 +478,29 @@
 @media(max-width:700px){
  .composer-tools .send::before,.composer-tools button.send::before{font-size:22px!important}
 }
+
+
+/* Align every composer control and anchor the chat scroll button to the chat */
+.effort-slider{padding:0 9px!important}
+.effort-track{left:0!important;right:0!important}
+.effort-thumb{left:var(--effort-progress)!important}
+.attach{
+ align-self:center!important;
+ display:grid!important;
+ place-items:center!important;
+ line-height:1!important;
+ padding:0!important;
+ font-family:Arial,sans-serif!important;
+ transform:translateY(-1px);
+}
+.attach:hover{transform:translateY(-1px) scale(1.04)}
+.scroll-bottom{
+ position:absolute!important;
+ left:50%!important;
+ bottom:14px!important;
+ transform:translateX(-50%)!important;
+}
+.scroll-bottom:hover{transform:translateX(-50%) translateY(-2px)!important}
+@media(max-width:700px){
+ .scroll-bottom{bottom:12px!important}
+}
