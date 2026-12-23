@@ -446,3 +446,13 @@
  .composer-tools .send::before,.composer-tools button.send::before{font-size:22px}
 }
 
+/* Keep a visible restore control after collapsing the desktop sidebar */
+@media(min-width:701px){
+ .shell.sidebar-collapsed .workspace .topbar .menu-open{
+  display:inline-grid!important;
+  place-items:center;
+  flex:0 0 36px;
+  margin-right:8px;
+ }
+}
+
