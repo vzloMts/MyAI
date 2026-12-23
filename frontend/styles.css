@@ -226,3 +226,30 @@
 .context-stats div{display:grid;gap:4px}.context-stats div:last-child{grid-column:1/-1}
 .context-stats span,.context-panel small{font-size:11px;color:var(--muted)}.context-stats strong{font-size:13px;font-variant-numeric:tabular-nums}
 .context-bar{height:7px;border-radius:99px;background:var(--control-border);overflow:hidden}.context-bar span{display:block;width:0;height:100%;border-radius:inherit;background:var(--accent);transition:width .35s ease}
+
+
+/* Mobile quick AI menu stays fully inside the viewport */
+@media(max-width:700px){
+ .quick-ai-panel{
+  position:fixed;
+  left:12px;
+  right:12px;
+  bottom:88px;
+  width:auto;
+  max-width:none;
+ }
+}
+
+/* Use the same compact AI brand mark on the login screen and in the sidebar */
+.auth-card .auth-brand-mark{
+ width:auto;
+ height:auto;
+ min-width:0;
+ display:table;
+ margin:0 auto 15px;
+ padding:6px 9px;
+ border-radius:9px;
+ font-size:17px;
+ line-height:1.5;
+ font-weight:700;
+}
