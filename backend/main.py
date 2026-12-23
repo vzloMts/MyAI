@@ -174,7 +174,7 @@ def context_snapshot(cid,user_id):
   used+=estimate_tokens(row["content"])+8
  used=min(used,CONTEXT_INPUT_BUDGET)
  remaining=max(0,CONTEXT_INPUT_BUDGET-used)
- return {"used":used,"remaining":remaining,"limit":CONTEXT_INPUT_BUDGET,"percent":round(used/CONTEXT_INPUT_BUDGET*100,1)}
+ return {"used":used,"remaining":remaining,"limit":CONTEXT_INPUT_BUDGET,"total_limit":CONTEXT_LIMIT,"output_reserve":CONTEXT_OUTPUT_RESERVE,"percent":round(used/CONTEXT_INPUT_BUDGET*100,1)}
 @app.get("/api/chats/{cid}/context")
 def get_context(cid:str,u=Depends(auth)):
  with db() as c:
@@ -214,7 +214,7 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
   cost=estimate_tokens(row["content"])+8
   if cost>budget:break
   selected.append(row);budget-=cost
- payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(selected)],"temperature":0.7,"stream":True}
+ payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(selected)],"temperature":0.7,"max_tokens":CONTEXT_OUTPUT_RESERVE,"stream":True}
  if selected_model:payload["model"]=selected_model
  elif MODEL_NAME:payload["model"]=MODEL_NAME
 
