@@ -28,6 +28,18 @@ if not exist ".env" (
   if errorlevel 1 goto failed
 )
 
+rem Keep the session signing key outside the project so code updates do not log users out.
+if not exist "%LOCALAPPDATA%\AI" mkdir "%LOCALAPPDATA%\AI"
+if not exist "%LOCALAPPDATA%\AI\session_secret" (
+  powershell -NoProfile -ExecutionPolicy Bypass -Command "$secret=''; if(Test-Path '.env'){ $line=Get-Content '.env' | Where-Object { $_ -match '^MYAI_SESSION_SECRET=' } | Select-Object -First 1; if($line){$secret=$line.Substring('MYAI_SESSION_SECRET='.Length)} }; if([string]::IsNullOrWhiteSpace($secret)){ $bytes=New-Object byte[] 48; $rng=[Security.Cryptography.RandomNumberGenerator]::Create(); $rng.GetBytes($bytes); $secret=[Convert]::ToBase64String($bytes) }; [IO.File]::WriteAllText((Join-Path $env:LOCALAPPDATA 'AI\session_secret'),$secret,[Text.Encoding]::ASCII)"
+  if errorlevel 1 goto failed
+)
+set /p "MYAI_SESSION_SECRET="<"%LOCALAPPDATA%\AI\session_secret"
+if not defined MYAI_SESSION_SECRET (
+  echo Could not load the persistent session key.
+  goto failed
+)
+
 if not exist "%LOCALAPPDATA%\AI\data" mkdir "%LOCALAPPDATA%\AI\data"
 if not exist "D:\AI\uploads" mkdir "D:\AI\uploads"
 
