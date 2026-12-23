@@ -228,3 +228,30 @@
 .context-end-actions button{border:1px solid var(--line);border-radius:999px;padding:8px 14px;background:var(--surface-2,var(--surface));color:var(--text);font:inherit;font-size:12px;cursor:pointer;transition:background .18s,border-color .18s}
 .context-end-actions button:hover{border-color:var(--accent);background:var(--soft)}
 .context-end-actions button:last-child{border-color:var(--accent);background:var(--accent);color:#171421}
+
+
+/* Mobile model picker: comfortable bottom sheet with safe scrolling */
+@media(max-width:700px){
+ .quick-ai-panel{
+  position:fixed;
+  left:10px;
+  right:10px;
+  bottom:calc(82px + env(safe-area-inset-bottom,0px));
+  width:auto;
+  max-width:none;
+  max-height:min(62vh,460px);
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  padding:18px;
+  border-radius:20px;
+  box-shadow:0 18px 60px #0009;
+ }
+ .quick-ai-trigger{height:40px;padding:0 11px;gap:6px}
+ .quick-ai-panel select{min-height:48px;font-size:14px}
+ .quick-ai-panel-heading{padding-bottom:5px}
+ .effort-slider{height:36px}
+}
+@media(max-width:360px){
+ .quick-ai-trigger{padding:0 9px;font-size:11px}
+ .quick-ai-panel{left:8px;right:8px;padding:15px}
+}
