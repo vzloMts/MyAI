@@ -25,7 +25,7 @@ if len(SECRET)<32: raise RuntimeError("Set MYAI_SESSION_SECRET (at least 32 char
 DATA.mkdir(parents=True,exist_ok=True); FILES.mkdir(parents=True,exist_ok=True)
 hashing=PasswordHash.recommended()
 app=FastAPI(title="AI")
-app.add_middleware(SessionMiddleware,secret_key=SECRET,session_cookie="ai_session",same_site="strict",https_only=os.getenv("MYAI_HTTPS_ONLY","true").lower()=="true",max_age=1209600)
+app.add_middleware(SessionMiddleware,secret_key=SECRET,session_cookie="ai_session",same_site="strict",https_only=os.getenv("MYAI_HTTPS_ONLY","true").lower()=="true",max_age=2592000)
 
 def db():
  c=sqlite3.connect(DB);c.row_factory=sqlite3.Row;c.execute("PRAGMA foreign_keys=ON");return c
