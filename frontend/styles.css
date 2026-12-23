@@ -504,3 +504,8 @@
 @media(max-width:700px){
  .scroll-bottom{bottom:12px!important}
 }
+
+
+/* Keep the message send button at the far right of the composer row */
+.composer-tools{width:100%!important;display:flex!important;align-items:center!important}
+.composer-tools .send,.composer-tools button.send{position:relative!important;left:auto!important;right:auto!important;inset:auto!important;margin-left:auto!important;align-self:center!important;flex:0 0 40px!important}
