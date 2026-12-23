@@ -70,6 +70,10 @@ $("composer").onsubmit=async e=>{
   currentController=null;sending=false;$("stopBtn").classList.add("hidden");$("sendBtn").classList.remove("hidden");$("prompt").focus();
  }
 };
+const scrollBottom=$("scrollBottom");
+function syncScrollBottom(){const el=$("conversation");const away=el.scrollHeight-el.scrollTop-el.clientHeight;scrollBottom.classList.toggle("hidden",away<260)}
+$("conversation").addEventListener("scroll",syncScrollBottom,{passive:true});
+scrollBottom.onclick=()=>{$("conversation").scrollTo({top:$("conversation").scrollHeight,behavior:"smooth"})};
 $("prompt").oninput=()=>{$("prompt").style.height="auto";$("prompt").style.height=Math.min($("prompt").scrollHeight,180)+"px"};$("prompt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit()}};
 $("fileInput").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>10485760){showStatus("Максимальный размер файла — 10 МБ");e.target.value="";return}const fd=new FormData();fd.append("file",f);try{const r=await fetch("/api/chats/"+active+"/files",{method:"POST",body:fd,credentials:"same-origin"});if(!r.ok)throw Error();$("attachmentRow").textContent=f.name+" — сохранён"}catch{showStatus("Не удалось загрузить файл")}e.target.value=""};
 async function endSession(path){try{await api(path,{method:"POST"})}catch(e){console.warn("Не удалось завершить сеанс на сервере:",e.message)}if(currentController)currentController.abort();sending=false;active=null;chats=[];$("messages").replaceChildren();$("chatList").replaceChildren();$("settingsModal").classList.add("hidden");$("authForm").reset();$("authError").textContent="";showAuth(false)}$("logout").onclick=()=>endSession("/api/auth/logout");$("logoutAll").onclick=()=>endSession("/api/auth/logout-all");
