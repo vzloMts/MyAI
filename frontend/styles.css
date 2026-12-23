@@ -508,3 +508,6 @@
 
 /* Remove the obsolete floating arrow in the middle of the conversation. Keep the composer send button. */
 
+
+/* Hidden state must override the send button's display:grid; otherwise the stop button duplicates the send arrow. */
+.send.hidden{display:none!important}
