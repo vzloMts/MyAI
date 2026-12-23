@@ -242,10 +242,7 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
         answer.append(delta)
         yield "data: "+json.dumps({"type":"delta","content":delta},ensure_ascii=False)+"\n\n"
   except asyncio.CancelledError:
-   if answer:
-    with db() as c:
-     c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"assistant","".join(answer),int(time.time())))
-     c.execute("UPDATE chats SET updated_at=? WHERE id=?",(int(time.time()),cid))
+   # A user-requested stop discards the unfinished assistant response.
    raise
   except Exception:
    yield "data: "+json.dumps({"type":"error","message":"Модель сейчас недоступна. Запусти LM Studio и загрузи модель, затем попробуй ещё раз."},ensure_ascii=False)+"\n\n"
