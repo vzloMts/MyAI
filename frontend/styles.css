@@ -456,3 +456,25 @@
  }
 }
 
+
+
+/* Center the send arrow precisely inside its circular button */
+.composer-tools .send,.composer-tools button.send{position:relative!important}
+.composer-tools .send::before,.composer-tools button.send::before{
+ position:absolute!important;
+ left:50%!important;
+ top:50%!important;
+ width:auto!important;
+ height:auto!important;
+ display:block!important;
+ margin:0!important;
+ padding:0!important;
+ font-family:Arial,sans-serif!important;
+ font-size:23px!important;
+ font-weight:900!important;
+ line-height:1!important;
+ transform:translate(-50%,-54%)!important;
+}
+@media(max-width:700px){
+ .composer-tools .send::before,.composer-tools button.send::before{font-size:22px!important}
+}
