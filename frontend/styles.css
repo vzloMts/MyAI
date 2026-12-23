@@ -371,3 +371,8 @@
  .message-body{max-width:calc(100% - 42px);flex:0 1 auto}
  .composer-tools .send,.composer-tools button.send{width:42px!important;height:42px!important;min-width:42px!important;max-width:42px!important;min-height:42px!important;max-height:42px!important;flex-basis:42px!important}
 }
+
+/* Final contrast correction for history labels and items */
+.history-label,.history-toggle,.chat-item,.chat-item.active,.chat-item:hover{color:var(--text)!important}
+.chat-item{opacity:1!important}
+.chat-item.active{background:var(--soft)!important}
