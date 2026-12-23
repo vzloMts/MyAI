@@ -63,9 +63,9 @@ $("composer").onsubmit=async e=>{
   }
   if(!currentController.signal.aborted&&!completed)throw Error("Поток ответа завершился неожиданно");
   if(completed){chats=await api("/api/chats");const c=chats.find(x=>x.id===active);if(c)$("currentTitle").textContent=c.title;draw();updateContextIndicator()}
-  else showStatus("Генерация остановлена");
+  else{bubble.closest(".message")?.remove();showStatus("Генерация остановлена");}
  }catch(err){
-  if(err.name==="AbortError"){showStatus("Генерация остановлена")}
+  if(err.name==="AbortError"){bubble.closest(".message")?.remove();showStatus("Генерация остановлена")}
   else{const message=err.name==="TypeError"?"Модель сейчас недоступна. Запустите её в LM Studio и попробуйте ещё раз.":(err.message||"Модель сейчас недоступна. Проверьте LM Studio и попробуйте ещё раз.");showStatus(message);bubble.textContent=full?full+"\n\n"+message:message}
  }finally{
   currentController=null;sending=false;$("sendBtn").classList.remove("is-stop");$("sendBtn").setAttribute("aria-label","Отправить сообщение");$("sendBtn").title="Отправить сообщение";await updateContextIndicator();$("prompt").focus();
