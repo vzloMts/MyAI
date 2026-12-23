@@ -511,3 +511,6 @@
 
 /* Hidden state must override the send button's display:grid; otherwise the stop button duplicates the send arrow. */
 .send.hidden{display:none!important}
+
+/* Same composer button switches to a stop square during generation. */
+.composer-tools .send.is-stop::before,.composer-tools button.send.is-stop::before{content:"■"!important;font-size:15px!important;transform:none!important}
