@@ -320,10 +320,10 @@
 .send::before{content:"↑";font-size:25px;line-height:1;transform:translateY(-1px)}
 .send:hover{filter:brightness(1.1);transform:scale(1.04)}
 .send:active{transform:scale(.96)}
-.scroll-bottom{position:absolute;z-index:5;left:50%;bottom:122px;transform:translateX(-50%);width:40px;height:40px;border-radius:50%;border:1px solid var(--control-border);background:var(--surface-raised);color:var(--text);box-shadow:0 5px 20px #0004;display:grid;place-items:center;font-size:21px;line-height:1;cursor:pointer;transition:background .16s,border-color .16s,transform .16s}
-.scroll-bottom:hover{background:var(--soft);border-color:var(--accent);color:var(--accent);transform:translateX(-50%) translateY(-2px)}
+
+
 .conversation{position:relative}
-@media(max-width:700px){.composer-tools{gap:8px}.attach,.quick-ai-trigger{width:40px;height:40px;flex-basis:40px;min-width:40px}.send{width:42px;height:42px;flex-basis:42px}.scroll-bottom{bottom:116px;width:38px;height:38px}}
+@media(max-width:700px){.composer-tools{gap:8px}.attach,.quick-ai-trigger{width:40px;height:40px;flex-basis:40px;min-width:40px}.send{width:42px;height:42px;flex-basis:42px}}
 
 
 /* Settings menu placement and clean accent styling */
@@ -401,14 +401,14 @@
 .bubble{display:table;width:auto!important;max-width:100%;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal}
 .message.user .message-body{margin-left:auto}
 .message.assistant .message-body{margin-right:auto}
-.scroll-bottom{position:fixed!important;left:50%!important;bottom:118px!important;z-index:40;width:38px;height:38px;transform:translateX(-50%);border-radius:50%;box-shadow:0 4px 16px #0005}
-.scroll-bottom:hover{transform:translateX(-50%) translateY(-2px)}
+
+
 .send,.composer-tools .send,.composer-tools button.send{width:40px!important;height:40px!important;min-width:40px!important;max-width:40px!important;min-height:40px!important;max-height:40px!important;flex:0 0 40px!important;border-radius:50%!important;padding:0!important;font-size:0!important}
 .send::before{content:"↑";font-family:Arial,sans-serif;font-size:22px;font-weight:400;line-height:1;transform:translateY(-1px)}
 @media(max-width:700px){
  .message-body{max-width:calc(100% - 40px)!important;flex:0 1 auto!important;width:fit-content!important}
  .bubble{width:auto!important;max-width:100%}
- .scroll-bottom{bottom:112px!important;width:36px;height:36px}
+ 
  .send,.composer-tools .send,.composer-tools button.send{width:38px!important;height:38px!important;min-width:38px!important;max-width:38px!important;min-height:38px!important;max-height:38px!important;flex-basis:38px!important}
  .send::before{font-size:21px}
 }
@@ -494,15 +494,10 @@
  transform:translateY(-1px);
 }
 .attach:hover{transform:translateY(-1px) scale(1.04)}
-.scroll-bottom{
- position:absolute!important;
- left:50%!important;
- bottom:14px!important;
- transform:translateX(-50%)!important;
-}
-.scroll-bottom:hover{transform:translateX(-50%) translateY(-2px)!important}
+
+
 @media(max-width:700px){
- .scroll-bottom{bottom:12px!important}
+ 
 }
 
 
@@ -512,4 +507,4 @@
 
 
 /* Remove the obsolete floating arrow in the middle of the conversation. Keep the composer send button. */
-.scroll-bottom{display:none!important;visibility:hidden!important;pointer-events:none!important}
+
