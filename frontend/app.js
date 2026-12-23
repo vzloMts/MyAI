@@ -28,13 +28,14 @@ function renderMarkdown(target,content){
   });
  }catch{target.textContent=source}
 }
-function render(m){$("welcome").classList.add("hidden");const row=document.createElement("article");row.className="message "+(m.role==="user"?"user":"assistant");const av=document.createElement("div");av.className="avatar";av.textContent=m.role==="user"?"Я":"AI";const body=document.createElement("div");body.className="message-body";const bubble=document.createElement("div");bubble.className="bubble markdown";renderMarkdown(bubble,m.content);body.append(bubble);if(m.role==="assistant"){const a=document.createElement("div");a.className="message-actions";const b=document.createElement("button");b.className="copy";b.textContent="Копировать";b.onclick=async()=>{const ok=await copyText(bubble.innerText);b.textContent=ok?"Скопировано":"Не удалось";setTimeout(()=>b.textContent="Копировать",1400)};a.append(b);body.append(a)}row.append(av,body);$("messages").append(row);$("conversation").scrollTop=$("conversation").scrollHeight;return bubble}
+function render(m){$("welcome").classList.add("hidden");const row=document.createElement("article");row.className="message "+(m.role==="user"?"user":"assistant");const av=document.createElement("div");av.className="avatar "+(m.role==="user"?"avatar-user":"avatar-ai");av.textContent=m.role==="user"?"♙":"✦";av.setAttribute("aria-label",m.role==="user"?"Пользователь":"AI");const body=document.createElement("div");body.className="message-body";const bubble=document.createElement("div");bubble.className="bubble markdown";renderMarkdown(bubble,m.content);body.append(bubble);if(m.role==="assistant"){const a=document.createElement("div");a.className="message-actions";const b=document.createElement("button");b.className="copy";b.textContent="Копировать";b.onclick=async()=>{const ok=await copyText(bubble.innerText);b.textContent=ok?"Скопировано":"Не удалось";setTimeout(()=>b.textContent="Копировать",1400)};a.append(b);body.append(a)}row.append(av,body);$("messages").append(row);$("conversation").scrollTop=$("conversation").scrollHeight;return bubble}
 $("newChat").onclick=()=>{if(currentController)currentController.abort();newChat()};$("stopBtn").onclick=()=>{if(currentController)currentController.abort()};
 $("composer").onsubmit=async e=>{
  e.preventDefault();
  const content=$("prompt").value.trim();
  if(!content||sending||!active)return;
  sending=true;currentController=new AbortController();
+ $("attachmentRow").replaceChildren();
  $("sendBtn").classList.add("hidden");$("stopBtn").classList.remove("hidden");
  $("prompt").value="";$("prompt").style.height="auto";
  render({role:"user",content});
