@@ -41,7 +41,9 @@ $("composer").onsubmit=async e=>{
  $("prompt").value="";$("prompt").style.height="auto";
  render({role:"user",content});
  updateContextIndicator();
- const bubble=render({role:"assistant",content:"…"});
+ const bubble=render({role:"assistant",content:""});
+  bubble.classList.add("typing-bubble");
+  bubble.innerHTML='<span class="typing-label">Подготовка ответа</span><span class="typing-dots" aria-label="Ожидание"><i></i><i></i><i></i></span>';
  let full="",completed=false;
  try{
   const response=await fetch("/api/chats/"+encodeURIComponent(active)+"/messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({content}),signal:currentController.signal});
@@ -56,7 +58,7 @@ $("composer").onsubmit=async e=>{
     const line=frame.split(/\r?\n/).find(v=>v.startsWith("data:"));
     if(!line)continue;
     let event;try{event=JSON.parse(line.slice(5).trim())}catch{continue}
-    if(event.type==="delta"){full+=event.content;renderMarkdown(bubble,full);$("conversation").scrollTop=$("conversation").scrollHeight}
+    if(event.type==="delta"){full+=event.content;bubble.classList.remove("typing-bubble");renderMarkdown(bubble,full);$("conversation").scrollTop=$("conversation").scrollHeight}
     else if(event.type==="done")completed=true;
     else if(event.type==="error")throw Error(event.message||"Ошибка генерации");
    }
