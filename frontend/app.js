@@ -39,7 +39,7 @@ $("composer").onsubmit=async e=>{
  sending=true;currentController=new AbortController();$("sendBtn").classList.add("is-stop");$("sendBtn").setAttribute("aria-label","Остановить генерацию");$("sendBtn").title="Остановить генерацию";
  
  $("prompt").value="";$("prompt").style.height="auto";
- render({role:"user",content});
+ render({role:"user",content:content+(attachmentsToSend.length?"\\n\\nФайлы: "+pendingFiles.filter(file=>attachmentsToSend.includes(file.id)).map(file=>file.name).join(", "):"")});
  updateContextIndicator();
  const bubble=render({role:"assistant",content:""});
   bubble.classList.add("typing-bubble");
