@@ -191,7 +191,7 @@ def get_messages(cid:str,u=Depends(auth)):
 def extract_upload_text(path,name):
  suffix=Path(name).suffix.lower()
  if suffix in {".txt",".md",".csv",".json",".log",".yaml",".yml",".xml",".html",".htm",".py",".js",".css",".sql",".ini",".conf",".sh",".bat"}:
-  return path.read_text(encoding="utf-8-sig",errors="replace")[:120000]
+  return path.read_text(encoding="utf-8-sig",errors="replace")[:30000]
  if suffix==".pdf":
   from pypdf import PdfReader
   return "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)[:120000]
@@ -219,7 +219,7 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
    visible_content=(visible_content+"\n\n" if visible_content else "")+"[Прикреплены файлы:\n"+names+"\n]"
   now=int(time.time());c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"user",visible_content,now))
   n=c.execute("SELECT COUNT(*) FROM messages WHERE chat_id=?",(cid,)).fetchone()[0]
-  if n==1:c.execute("UPDATE chats SET title=?,updated_at=? WHERE id=?",(x.content.strip().splitlines()[0][:48],now,cid))
+  if n==1:c.execute("UPDATE chats SET title=?,updated_at=? WHERE id=?",(visible_content.strip().splitlines()[0][:48],now,cid))
   else:c.execute("UPDATE chats SET updated_at=? WHERE id=?",(now,cid))
   history=c.execute("SELECT role,content FROM messages WHERE chat_id=? ORDER BY id DESC LIMIT 30",(cid,)).fetchall()
  with db() as c:
