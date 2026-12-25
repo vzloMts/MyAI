@@ -1,4 +1,4 @@
-const $=id=>document.getElementById(id);let chats=[],active=null,sending=false,registerMode=false,currentController=null;
+const $=id=>document.getElementById(id);let chats=[],active=null,sending=false,registerMode=false,currentController=null,pendingFiles=[];
 async function api(url,opts={}){let r;try{r=await fetch(url,{credentials:"same-origin",...opts,headers:{"Content-Type":"application/json",...(opts.headers||{})}})}catch{throw Error("Ошибка соединения с сервером")}const d=await r.json().catch(()=>({}));if(!r.ok){if(url==="/api/auth/login"&&(r.status===401||r.status===422))throw Error("Неправильный логин или пароль");const detail=d.detail;if(typeof detail==="string")throw Error(detail);if(Array.isArray(detail)){const messages=detail.map(x=>{const field=Array.isArray(x.loc)?x.loc[x.loc.length-1]:"";if(field==="username")return "Проверь имя пользователя";if(field==="password")return "Проверь пароль";return "Проверь введённые данные"});throw Error([...new Set(messages)].join(". "))}throw Error("Произошла ошибка при обращении к серверу")}return d}
 function showAuth(reg){registerMode=reg;document.querySelector(".shell").classList.add("hidden");$("settingsModal").classList.add("hidden");$("authTitle").textContent=reg?"Создать аккаунт":"Вход";$("authSubmit").textContent=reg?"Создать аккаунт":"Войти";$("authSwitch").textContent=reg?"Уже есть аккаунт? Войти":"Нет аккаунта? Создать аккаунт";$("password").autocomplete=reg?"new-password":"current-password";$("authScreen").classList.remove("hidden")}
 async function refreshServiceStatus(){const el=$("serviceStatus");if(!el)return;try{const r=await fetch("/api/health",{cache:"no-store"});if(!r.ok)throw Error();const s=await r.json();el.className=s.model?"status-online":"status-model-offline";el.textContent=s.model?"AI доступен":"Модель недоступна";}catch{el.className="status-server-offline";el.textContent="Сервер недоступен";}}
@@ -34,9 +34,9 @@ $("newChat").onclick=()=>{if(currentController)currentController.abort();newChat
 $("composer").onsubmit=async e=>{
  e.preventDefault();
  const content=$("prompt").value.trim();
- if(!content||sending||!active)return;
+ if((!content&&!pendingFiles.length)||sending||!active)return;
+ const attachmentsToSend=pendingFiles.map(file=>file.id);
  sending=true;currentController=new AbortController();$("sendBtn").classList.add("is-stop");$("sendBtn").setAttribute("aria-label","Остановить генерацию");$("sendBtn").title="Остановить генерацию";
- $("attachmentRow").replaceChildren();
  
  $("prompt").value="";$("prompt").style.height="auto";
  render({role:"user",content});
@@ -46,8 +46,9 @@ $("composer").onsubmit=async e=>{
   bubble.innerHTML='<span class="typing-label">Подготовка ответа</span><span class="typing-dots" aria-label="Ожидание"><i></i><i></i><i></i></span>';
  let full="",completed=false;
  try{
-  const response=await fetch("/api/chats/"+encodeURIComponent(active)+"/messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({content}),signal:currentController.signal});
+  const response=await fetch("/api/chats/"+encodeURIComponent(active)+"/messages",{method:"POST",credentials:"same-origin",headers:{"Content-Type":"application/json"},body:JSON.stringify({content,attachments:attachmentsToSend}),signal:currentController.signal});
   if(!response.ok){const err=await response.json().catch(()=>({}));throw Error(err.detail||"Сейчас недоступно")}
+  pendingFiles=pendingFiles.filter(file=>!attachmentsToSend.includes(file.id));renderPendingFiles();
   const reader=response.body.getReader(),decoder=new TextDecoder();let buffer="";
   while(true){
    const part=await reader.read();
@@ -75,7 +76,23 @@ $("composer").onsubmit=async e=>{
 };
 
 $("prompt").oninput=()=>{$("prompt").style.height="auto";$("prompt").style.height=Math.min($("prompt").scrollHeight,180)+"px"};$("prompt").onkeydown=e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();$("composer").requestSubmit()}};
-$("fileInput").onchange=async e=>{const f=e.target.files[0];if(!f)return;if(f.size>10485760){showStatus("Максимальный размер файла — 10 МБ");e.target.value="";return}const fd=new FormData();fd.append("file",f);try{const r=await fetch("/api/chats/"+active+"/files",{method:"POST",body:fd,credentials:"same-origin"});if(!r.ok)throw Error();$("attachmentRow").textContent=f.name+" — сохранён"}catch{showStatus("Не удалось загрузить файл")}e.target.value=""};
+function renderPendingFiles(){
+ const row=$("attachmentRow");row.replaceChildren();
+ pendingFiles.forEach(file=>{const chip=document.createElement("span");chip.className="attachment-chip";chip.textContent=file.name;const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Убрать "+file.name);remove.onclick=()=>{pendingFiles=pendingFiles.filter(item=>item.id!==file.id);renderPendingFiles()};chip.append(remove);row.append(chip)});
+}
+$("fileInput").onchange=async e=>{
+ const f=e.target.files[0];if(!f)return;
+ if(!active){showStatus("Сначала открой чат");e.target.value="";return}
+ if(f.size>10485760){showStatus("Максимальный размер файла — 10 МБ");e.target.value="";return}
+ const fd=new FormData();fd.append("file",f);
+ try{
+  const r=await fetch("/api/chats/"+encodeURIComponent(active)+"/files",{method:"POST",body:fd,credentials:"same-origin"});
+  const data=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(data.detail||"Не удалось загрузить файл");
+  pendingFiles.push({id:data.id,name:data.name||f.name});renderPendingFiles();showStatus("Файл прикреплён: "+(data.name||f.name));
+ }catch(err){showStatus(err.message||"Не удалось загрузить файл")}
+ e.target.value="";
+};
 async function endSession(path){try{await api(path,{method:"POST"})}catch(e){console.warn("Не удалось завершить сеанс на сервере:",e.message)}if(currentController)currentController.abort();sending=false;active=null;chats=[];$("messages").replaceChildren();$("chatList").replaceChildren();$("settingsModal").classList.add("hidden");$("authForm").reset();$("authError").textContent="";showAuth(false)}$("logout").onclick=()=>endSession("/api/auth/logout");$("logoutAll").onclick=()=>endSession("/api/auth/logout-all");
 function openSide(){$("sidebar").classList.add("open");$("scrim").classList.add("show")}function closeSidebar(){$("sidebar").classList.remove("open");$("scrim").classList.remove("show")}$("openSidebar").onclick=()=>{if(window.matchMedia("(max-width:700px)").matches){openSide()}else{document.querySelector(".shell").classList.toggle("sidebar-collapsed");localStorage.setItem("ai-sidebar-hidden",document.querySelector(".shell").classList.contains("sidebar-collapsed")?"1":"0")}};$("closeSidebar").onclick=closeSidebar;$("scrim").onclick=closeSidebar;$("sidebarSettings").onclick=e=>{e.stopPropagation();$("sidebarMenu").classList.toggle("hidden")};function setHistoryCollapsed(collapsed){$("chatList").classList.toggle("history-collapsed",collapsed);$("historyToggle").setAttribute("aria-expanded",String(!collapsed));localStorage.setItem("ai-history-collapsed",collapsed?"1":"0")} $("historyToggle").onclick=()=>setHistoryCollapsed(!$("chatList").classList.contains("history-collapsed"));if(localStorage.getItem("ai-history-collapsed")==="1")setHistoryCollapsed(true);$("collapseSidebar").onclick=()=>{const shell=document.querySelector(".shell");shell.classList.toggle("sidebar-collapsed");localStorage.setItem("ai-sidebar-hidden",shell.classList.contains("sidebar-collapsed")?"1":"0")};document.querySelectorAll("[data-side-action]").forEach(b=>b.onclick=()=>{const action=b.dataset.sideAction;$("sidebarMenu").classList.add("hidden");if(action==="settings"){closeSidebar();openSettings();showSettingsPage("appearance")}else if(action==="account"){closeSidebar();openSettings();showSettingsPage("account")}else if(action==="theme"){applyTheme(document.documentElement.dataset.theme!=="light")}else if(action==="help"||action==="privacy"){window.location.href="/docs.html"}else if(action==="logout"){endSession("/api/auth/logout")}else{alert(({limits:"Лимиты использования пока не подключены.",shortcuts:"Сочетания клавиш пока не настроены."})[action]||"Сейчас недоступно")}});document.addEventListener("click",e=>{if(!e.target.closest(".sidebar-footer"))$("sidebarMenu").classList.add("hidden");if(!e.target.closest(".chat-entry"))document.querySelectorAll(".chat-menu").forEach(m=>m.remove())});if(localStorage.getItem("ai-sidebar-hidden")==="1"&&!window.matchMedia("(max-width:700px)").matches)document.querySelector(".shell").classList.add("sidebar-collapsed");
 const effortNames=["Выкл","Низкий","Средний","Высокий"];
