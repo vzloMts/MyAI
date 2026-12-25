@@ -632,3 +632,9 @@
 .typing-dots i:nth-child(3){animation-delay:.36s}
 @keyframes typingDotPulse{0%,60%,100%{opacity:.28;transform:translateY(0)}30%{opacity:1;transform:translateY(-4px)}}
 @media(prefers-reduced-motion:reduce){.typing-dots i{animation:none;opacity:.75}}
+
+/* Pending chat attachments */
+#attachmentRow{display:flex;flex-wrap:wrap;gap:7px;padding:0 12px 8px}
+.attachment-chip{display:inline-flex;align-items:center;gap:8px;max-width:100%;padding:6px 9px;border:1px solid var(--border);border-radius:10px;background:var(--surface);color:var(--text);font-size:12px;overflow-wrap:anywhere}
+.attachment-chip button{border:0;background:transparent;color:var(--muted);font-size:17px;line-height:1;cursor:pointer;padding:0 2px}
+.attachment-chip button:hover{color:var(--text)}
