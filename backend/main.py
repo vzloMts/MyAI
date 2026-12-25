@@ -225,7 +225,7 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
     async with httpx.AsyncClient(timeout=httpx.Timeout(180,connect=5)) as client:
      async with client.stream("POST",MODEL+"/chat/completions",json=payload) as res:
       if res.status_code>=400:
-       yield "data: "+json.dumps({"type":"error","message":"Модель сейчас недоступна или не загружена в LM Studio. Запусти модель и попробуй ещё раз."},ensure_ascii=False)+"\n\n"
+       yield "data: "+json.dumps({"type":"error","message":"Модель сейчас недоступна."},ensure_ascii=False)+"\n\n"
        return
       async for line in res.aiter_lines():
        if not line.startswith("data:"):continue
@@ -245,7 +245,7 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
    # A user-requested stop discards the unfinished assistant response.
    raise
   except Exception:
-   yield "data: "+json.dumps({"type":"error","message":"Модель сейчас недоступна. Запусти LM Studio и загрузи модель, затем попробуй ещё раз."},ensure_ascii=False)+"\n\n"
+   yield "data: "+json.dumps({"type":"error","message":"Модель сейчас недоступна."},ensure_ascii=False)+"\n\n"
    return
   if completed:
    final="".join(answer)
