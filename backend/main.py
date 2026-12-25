@@ -1,4 +1,4 @@
-import os,secrets,sqlite3,time,asyncio,re,json
+import os,secrets,sqlite3,time,asyncio,re,json,base64,mimetypes
 from pathlib import Path
 from urllib.parse import urlsplit
 import httpx
@@ -68,7 +68,9 @@ class Credentials(BaseModel):
  username:str=Field(min_length=3,max_length=32,pattern=r"^[a-zA-Z0-9_.-]+$")
  password:str=Field(min_length=10,max_length=128)
 class ChatData(BaseModel): title:str=Field(default="Новый чат",min_length=1,max_length=100)
-class MessageData(BaseModel): content:str=Field(min_length=1,max_length=30000)
+class MessageData(BaseModel):
+ content:str=Field(default="",max_length=30000)
+ attachments:list[str]=Field(default_factory=list,max_length=20)
 class PreferencesData(BaseModel):
  mode:str=Field(default="general",pattern=r"^(general|teacher|programmer|analyst|writer|critic)$")
  style:str=Field(default="balanced",pattern=r"^(balanced|friendly|formal|direct)$")
@@ -186,13 +188,36 @@ def get_messages(cid:str,u=Depends(auth)):
   if not c.execute("SELECT 1 FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone():raise HTTPException(404,"Чат не найден")
   r=c.execute("SELECT id,role,content,created_at FROM messages WHERE chat_id=? ORDER BY id",(cid,)).fetchall()
  return [dict(x) for x in r]
+def extract_upload_text(path,name):
+ suffix=Path(name).suffix.lower()
+ if suffix in {".txt",".md",".csv",".json",".log",".yaml",".yml",".xml",".html",".htm",".py",".js",".css",".sql",".ini",".conf",".sh",".bat"}:
+  return path.read_text(encoding="utf-8-sig",errors="replace")[:120000]
+ if suffix==".pdf":
+  from pypdf import PdfReader
+  return "\n".join(page.extract_text() or "" for page in PdfReader(str(path)).pages)[:120000]
+ if suffix==".docx":
+  from docx import Document
+  return "\n".join(p.text for p in Document(str(path)).paragraphs)[:120000]
+ return None
+
 @app.post("/api/chats/{cid}/messages")
 async def send(cid:str,x:MessageData,u=Depends(auth)):
+ if not x.content.strip() and not x.attachments:raise HTTPException(400,"Напиши сообщение или прикрепи файл.")
+ if len(set(x.attachments))!=len(x.attachments):raise HTTPException(400,"Повторяющийся файл во вложениях.")
  rate_limit_generation(u["id"])
  with db() as c:
   ch=c.execute("SELECT title FROM chats WHERE id=? AND user_id=?",(cid,u["id"])).fetchone()
   if not ch:raise HTTPException(404,"Чат не найден")
-  now=int(time.time());c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"user",x.content,now))
+  uploaded=[]
+  if x.attachments:
+   marks=",".join("?" for _ in x.attachments)
+   uploaded=c.execute(f"SELECT id,original_name,stored_name,size FROM uploads WHERE chat_id=? AND id IN ({marks})",(cid,*x.attachments)).fetchall()
+   if len(uploaded)!=len(x.attachments):raise HTTPException(404,"Один из прикреплённых файлов не найден в этом чате.")
+  visible_content=x.content.strip()
+  if uploaded:
+   names="\n".join("- "+r["original_name"] for r in uploaded)
+   visible_content=(visible_content+"\n\n" if visible_content else "")+"[Прикреплены файлы:\n"+names+"\n]"
+  now=int(time.time());c.execute("INSERT INTO messages(chat_id,role,content,created_at) VALUES(?,?,?,?)",(cid,"user",visible_content,now))
   n=c.execute("SELECT COUNT(*) FROM messages WHERE chat_id=?",(cid,)).fetchone()[0]
   if n==1:c.execute("UPDATE chats SET title=?,updated_at=? WHERE id=?",(x.content.strip().splitlines()[0][:48],now,cid))
   else:c.execute("UPDATE chats SET updated_at=? WHERE id=?",(now,cid))
@@ -214,7 +239,27 @@ async def send(cid:str,x:MessageData,u=Depends(auth)):
   cost=estimate_tokens(row["content"])+8
   if cost>budget:break
   selected.append(row);budget-=cost
- payload={"messages":[{"role":"system","content":system}]+[{"role":r["role"],"content":r["content"]} for r in reversed(selected)],"temperature":0.7,"max_tokens":CONTEXT_OUTPUT_RESERVE,"stream":True}
+ prompt_messages=[{"role":r["role"],"content":r["content"]} for r in reversed(selected)]
+ if uploaded:
+  attachment_parts=[]
+  for item in uploaded:
+   file_path=FILES/item["stored_name"]
+   suffix=Path(item["original_name"]).suffix.lower()
+   mime=mimetypes.guess_type(item["original_name"])[0] or "application/octet-stream"
+   if suffix in {".png",".jpg",".jpeg",".webp"} and mime.startswith("image/"):
+    raw=base64.b64encode(file_path.read_bytes()).decode("ascii")
+    attachment_parts.extend([{"type":"text","text":"Изображение: "+item["original_name"]},{"type":"image_url","image_url":{"url":"data:"+mime+";base64,"+raw}}])
+   else:
+    try:extracted=extract_upload_text(file_path,item["original_name"])
+    except Exception as exc:raise HTTPException(400,"Не удалось прочитать файл "+item["original_name"]+": "+type(exc).__name__)
+    if extracted is None:extracted="Формат не поддерживается. Поддерживаются TXT, MD, CSV, JSON, PDF, DOCX и изображения."
+    elif not extracted.strip():extracted="В файле не удалось извлечь текст."
+    attachment_parts.append({"type":"text","text":"Содержимое файла "+item["original_name"]+":\n"+extracted})
+  for message in reversed(prompt_messages):
+   if message["role"]=="user" and message["content"]==visible_content:
+    message["content"]=attachment_parts
+    break
+ payload={"messages":[{"role":"system","content":system}]+prompt_messages,"temperature":0.7,"max_tokens":CONTEXT_OUTPUT_RESERVE,"stream":True}
  if selected_model:payload["model"]=selected_model
  elif MODEL_NAME:payload["model"]=MODEL_NAME
 
